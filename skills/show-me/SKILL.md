@@ -1,54 +1,80 @@
 ---
 name: show-me
-description: Draw a short-lived visual beacon on the user's macOS screen from an AI coding or computer-use agent. Use when the user says "show me", asks where to click, asks for visual guidance in an app or browser, or when an agent has identified a UI element and should point it out without clicking it.
+description: Place interactive mouse and gesture instructions on a user's macOS screen, including point, click, double-click, scroll, drag, type, hover, and multi-step walkthroughs. Use when the user says “show me,” asks where or how to interact, needs visual guidance in an app/browser/IDE, or has just vibe-coded/built a tool and needs help understanding, starting, deploying, or touring its features without the agent taking control.
 ---
 
 # Show Me
 
-Use this skill to guide the user visually instead of describing a screen location in words.
+Guide the user on their actual screen instead of describing locations in prose. ShowMe never performs the demonstrated click, scroll, drag, or typing action.
 
 ## Workflow
 
-1. Locate the target with the tools already available to the agent, such as a screenshot, browser inspection, accessibility tree, or UI coordinates.
-2. Prefer a rectangle for concrete controls: buttons, input fields, menu items, tabs, and icons.
-3. Use a point only when the target is a loose visual area.
-4. Draw the beacon and stop. Do not click, drag, type, or move the user's pointer unless the user explicitly asks for that separate action.
+1. Identify the user's immediate goal and the interaction each step requires.
+2. Inspect the real screen and, when relevant, the repository, runtime, or deployment configuration. Never invent a command, provider, control, or coordinate.
+3. Locate targets using a current screenshot, accessibility tree, DOM, or other trustworthy UI evidence.
+4. Use one step for a single target. Use 2–7 ordered steps for a task or product tour.
+5. Prefer `--rect` for concrete controls and `--x --y` for loose areas. A rectangle improves placement but is not drawn on screen.
+6. Run `--dry-run` when coordinates were transformed or computed, then display the guide and let the user advance or close it.
 
-## Command
+Do not click, scroll, drag, type, deploy, or move the user's real pointer unless the user separately authorizes that action.
 
-From this repository, call:
+## Interaction selection
+
+| User action | `action` | Add `direction` |
+|---|---|---|
+| Notice an area | `point` | No |
+| Click once | `click` | No |
+| Open by double-clicking | `double-click` | No |
+| Scroll content | `scroll` | `up`, `down`, `left`, or `right` |
+| Drag something | `drag` | `up`, `down`, `left`, or `right` |
+| Enter text | `type` | No |
+| Reveal hover UI | `hover` | No |
+
+Use the exact interaction the user must perform. Do not label a double-click as a generic click or use `point` when action is required.
+
+## Commands
 
 ```bash
-./skills/show-me/scripts/showme --rect 760,420,128,44 --message "Click this button"
-./skills/show-me/scripts/showme --x 820 --y 440 --message "Look here"
-./skills/show-me/scripts/showme --cursor --message "Your pointer is here"
+./skills/show-me/scripts/showme --rect 760,420,128,44 --action click --message "Click Share"
+./skills/show-me/scripts/showme --rect 80,326,120,20 --action double-click --message "Double-click the feature folder"
+./skills/show-me/scripts/showme --x 92% --y 78% --action scroll --direction down --message "Scroll to see more settings"
 ```
 
-If this skill folder is copied outside the repository, set `SHOWME_BIN` to the absolute path of the ShowMe runner:
+For a walkthrough, pass an ordered JSON array. Each step accepts `x`/`y`, `rect`, or `cursor: true`, plus `message`, `action`, and optional `direction`:
 
 ```bash
-SHOWME_BIN=/Users/xr.wuye/Documents/ShowMe/scripts/showme ./scripts/showme --demo
+./skills/show-me/scripts/showme --steps '[{"rect":"760,420,128,44","action":"click","message":"Open Share"},{"x":"92%","y":"78%","action":"scroll","direction":"down","message":"Scroll for advanced options"}]'
 ```
 
-## Coordinate Contract
+ShowMe remains visible until the user clicks **Next**, **Done**, or close. Do not pass `--duration` unless the caller specifically needs a safety timeout.
 
-- Coordinates are screen points on the selected display.
-- The default origin is the top-left corner, matching screenshot coordinates used by most AI tools.
-- Percentages are accepted for resilient calls, such as `--x 62% --y 38%`.
-- Use `--origin bottom-left` only when coordinates come from AppKit or another bottom-left coordinate system.
-- Use `--screen main` unless the target is known to be on another display.
+If this folder is copied outside the repository, set `SHOWME_BIN` to the repository runner:
 
-## Message Guidance
+```bash
+SHOWME_BIN=/absolute/path/to/ShowMe/scripts/showme ./scripts/showme --demo
+```
 
-Use short, concrete labels from the user's point of view:
+## Vibe-coding handoff
 
-- Good: `Click Share`, `Use this search field`, `This is the export menu`
+When the user has just built a tool or asks how to understand, start, deploy, or explore it, read [references/vibe-coding-handoff.md](references/vibe-coding-handoff.md) and select the smallest relevant preset. Base every step on verified project and screen evidence.
+
+## Coordinate contract
+
+- Treat coordinates as screen points on the selected display.
+- Default to the top-left origin used by screenshots.
+- Accept percentages for resilient loose targets, such as `--x 62% --y 38%`.
+- Use `--origin bottom-left` only for AppKit-style coordinates.
+- Use `--screen main` unless another display is known.
+
+## Message guidance
+
+Write a short instruction from the user's point of view. Pair the verb with the declared action.
+
+- Good: `Double-click the feature folder`, `Scroll down for deployment settings`
 - Avoid: `The target element is located here`, `Coordinate 820 by 440`
 
-## Validation
-
-Before drawing, run `--dry-run` when coordinates were transformed or computed:
+Before drawing computed coordinates, validate them:
 
 ```bash
-./skills/show-me/scripts/showme --rect 760,420,128,44 --message "Click Share" --dry-run
+./skills/show-me/scripts/showme --rect 760,420,128,44 --action click --message "Click Share" --dry-run
 ```

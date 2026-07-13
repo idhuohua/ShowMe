@@ -1,12 +1,15 @@
 (() => {
   const mode = document.querySelector("#targetMode");
+  const action = document.querySelector("#guideAction");
   const commandText = document.querySelector("#commandText");
   const copyButton = document.querySelector("#copyCommand");
   const copyButtonLabel = copyButton?.querySelector("span");
   const fields = document.querySelectorAll("[data-fields]");
+  const directionFields = document.querySelectorAll("[data-action-fields]");
   const inputs = document.querySelectorAll(".command-card input, .command-card select");
   const replayButton = document.querySelector("#replayBeacon");
   const replayButtonLabel = replayButton?.querySelector("span");
+  const demoDoneButton = document.querySelector("#demoDone");
   const pageBackdrop = document.querySelector(".page-backdrop");
   const themedSections = [...document.querySelectorAll("[data-page-theme]")];
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
@@ -56,12 +59,12 @@
     fields.forEach((group) => {
       group.classList.toggle("hidden", group.dataset.fields !== mode.value);
     });
+    const needsDirection = action.value === "scroll" || action.value === "drag";
+    directionFields.forEach((field) => field.classList.toggle("hidden", !needsDirection));
   }
 
   function buildCommand() {
     const message = document.querySelector("#message").value.trim() || "看这里";
-    const style = document.querySelector("#beaconStyle").value;
-    const duration = document.querySelector("#duration").value.trim() || "2.6";
     const parts = ["./scripts/showme"];
 
     if (mode.value === "rect") {
@@ -82,7 +85,11 @@
       parts.push("--demo");
     }
 
-    parts.push("--message", shellQuote(message), "--style", style, "--duration", duration);
+    parts.push("--action", action.value);
+    if (action.value === "scroll" || action.value === "drag") {
+      parts.push("--direction", document.querySelector("#guideDirection").value);
+    }
+    parts.push("--message", shellQuote(message));
     commandText.textContent = parts.join(" ");
   }
 
@@ -153,7 +160,7 @@
 
     processAnimation?.kill();
     window.gsap.set(
-      processStage.querySelectorAll(".process-layer, .process-target, .process-beacon span, .scan-line"),
+      processStage.querySelectorAll(".process-layer, .process-target, .scan-line"),
       { clearProps: "all" }
     );
 
@@ -183,9 +190,9 @@
       processAnimation
         .fromTo(".process-target", { scale: 0.92, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.32 })
         .fromTo(
-          ".process-beacon span",
-          { scale: 0.35, autoAlpha: 0.95 },
-          { scale: 1.12, autoAlpha: 0.15, duration: 0.82, stagger: 0.1 },
+          ".process-pointer",
+          { x: -80, y: 48, rotation: -10, autoAlpha: 0 },
+          { x: 0, y: 0, rotation: 0, autoAlpha: 1, duration: 0.62 },
           0.08
         )
         .fromTo(
@@ -205,14 +212,12 @@
   let beaconTimeline;
 
   function playBeacon() {
-    const rings = [...document.querySelectorAll(".hero-beacon-ring")];
     const cursor = document.querySelector(".screen-cursor");
     const callout = document.querySelector(".beacon-callout");
 
     if (!gsap || reduceMotionQuery.matches) {
-      rings.forEach((ring, index) => {
-        ring.style.opacity = index === 0 ? "0.8" : "0";
-      });
+      if (cursor) cursor.style.opacity = "1";
+      if (callout) callout.style.opacity = "1";
       if (replayButtonLabel) replayButtonLabel.textContent = "指引已显示";
       window.setTimeout(() => {
         if (replayButtonLabel) replayButtonLabel.textContent = "重放指引";
@@ -221,25 +226,17 @@
     }
 
     beaconTimeline?.kill();
-    gsap.killTweensOf([...rings, cursor, callout]);
+    gsap.killTweensOf([cursor, callout]);
 
     beaconTimeline = gsap.timeline({
-      defaults: { ease: "power3.out" },
-      onComplete: () => gsap.set(rings, { autoAlpha: 0 })
+      defaults: { ease: "power3.out" }
     });
 
     beaconTimeline
-      .set(rings, { autoAlpha: 0 })
       .fromTo(
         cursor,
         { x: -120, y: 72, rotation: -14, autoAlpha: 0.2 },
         { x: 0, y: 0, rotation: 0, autoAlpha: 1, duration: 0.72 }
-      )
-      .fromTo(
-        rings,
-        { scale: 0.35, autoAlpha: 0.96 },
-        { scale: 1.45, autoAlpha: 0, duration: 0.95, stagger: 0.13 },
-        0.35
       )
       .fromTo(
         callout,
@@ -250,6 +247,14 @@
   }
 
   replayButton?.addEventListener("click", playBeacon);
+  demoDoneButton?.addEventListener("click", () => {
+    const elements = [document.querySelector(".screen-cursor"), document.querySelector(".beacon-callout")].filter(Boolean);
+    if (!gsap || reduceMotionQuery.matches) {
+      elements.forEach((element) => { element.style.opacity = "0"; });
+      return;
+    }
+    gsap.to(elements, { autoAlpha: 0, y: -6, duration: 0.22, ease: "power2.in" });
+  });
 
   if (!gsap) {
     document.documentElement.classList.add("motion-fallback");
@@ -265,11 +270,10 @@
   media.add(
     {
       reduceMotion: "(prefers-reduced-motion: reduce)",
-      desktop: "(min-width: 821px)",
-      finePointer: "(hover: hover) and (pointer: fine)"
+      desktop: "(min-width: 821px)"
     },
     (context) => {
-      const { reduceMotion, desktop, finePointer } = context.conditions;
+      const { reduceMotion, desktop } = context.conditions;
 
       if (ScrollTrigger) {
         themedSections.forEach((section) => {
@@ -396,27 +400,6 @@
         document.fonts?.ready.then(refresh);
       }
 
-      if (finePointer) {
-        const cursorEcho = document.querySelector(".cursor-echo");
-        gsap.set(cursorEcho, { xPercent: -50, yPercent: -50, autoAlpha: 0 });
-        const xTo = gsap.quickTo(cursorEcho, "x", { duration: 0.28, ease: "power3" });
-        const yTo = gsap.quickTo(cursorEcho, "y", { duration: 0.28, ease: "power3" });
-
-        const moveCursor = (event) => {
-          gsap.set(cursorEcho, { autoAlpha: 1 });
-          xTo(event.clientX);
-          yTo(event.clientY);
-        };
-
-        const hideCursor = () => gsap.to(cursorEcho, { autoAlpha: 0, duration: 0.18 });
-        window.addEventListener("pointermove", moveCursor, { passive: true });
-        document.documentElement.addEventListener("mouseleave", hideCursor);
-
-        return () => {
-          window.removeEventListener("pointermove", moveCursor);
-          document.documentElement.removeEventListener("mouseleave", hideCursor);
-        };
-      }
     }
   );
 })();

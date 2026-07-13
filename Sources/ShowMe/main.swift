@@ -29,21 +29,66 @@ enum BeaconStyle: String {
     case outline
 }
 
+enum GuideAction: String {
+    case point
+    case click
+    case doubleClick = "double-click"
+    case scroll
+    case drag
+    case type
+    case hover
+
+    var requiresDirection: Bool {
+        self == .scroll || self == .drag
+    }
+}
+
+enum GuideDirection: String {
+    case up
+    case down
+    case left
+    case right
+
+    var vector: CGVector {
+        switch self {
+        case .up: CGVector(dx: 0, dy: -1)
+        case .down: CGVector(dx: 0, dy: 1)
+        case .left: CGVector(dx: -1, dy: 0)
+        case .right: CGVector(dx: 1, dy: 0)
+        }
+    }
+}
+
 struct Options {
     var x: String?
     var y: String?
     var rect: String?
     var message: String?
-    var duration: TimeInterval = 2.6
+    var timeout: TimeInterval?
     var radius: CGFloat = 46
     var origin: CoordinateOrigin = .topLeft
     var style: BeaconStyle = .spotlight
     var screen: String = "main"
     var cursor = false
     var demo = false
+    var action: GuideAction = .point
+    var direction: GuideDirection = .down
+    var steps: [StepSpec] = []
     var dryRun = false
     var help = false
     var version = false
+}
+
+struct StepSpec {
+    let x: String?
+    let y: String?
+    let rect: String?
+    let message: String?
+    let cursor: Bool
+    let radius: CGFloat?
+    let origin: CoordinateOrigin?
+    let action: GuideAction?
+    let direction: GuideDirection?
 }
 
 struct Target {
@@ -60,41 +105,50 @@ struct DisplayInfo {
 
 struct OverlayConfig {
     let display: DisplayInfo
+    let steps: [GuideStep]
+    let timeout: TimeInterval?
+}
+
+struct GuideStep {
     let target: Target
     let message: String
-    let duration: TimeInterval
-    let style: BeaconStyle
-    let isCursor: Bool
+    let action: GuideAction
+    let direction: GuideDirection
 }
 
 func usage() -> String {
     """
-    ShowMe draws a short-lived visual beacon on your screen.
+    ShowMe places an interactive visual guide on your screen.
 
     Usage:
       showme --x 820 --y 440 --message "Click Share"
-      showme --rect 760,420,128,44 --message "This button"
+      showme --rect 760,420,128,44 --action double-click --message "Open this folder"
+      showme --x 92% --y 78% --action scroll --direction down --message "Scroll for more"
       showme --cursor --message "Your pointer is here"
+      showme --steps '[{"rect":"760,420,128,44","action":"click","message":"Click Share"},{"x":"92%","y":"78%","action":"scroll","direction":"down","message":"Scroll for more"}]'
       showme --demo
 
     Options:
       --x <value>          Target x from the selected screen's left edge. Supports 820 or 62%.
       --y <value>          Target y. Defaults to top-left screenshot coordinates.
-      --rect <x,y,w,h>     Highlight a rectangle. Values support percentages.
-      --message <text>     Label shown next to the beacon. Aliases: --text, --label.
-      --duration <sec>     Seconds before the overlay exits. Default: 2.6.
-      --radius <points>    Circle radius around point targets. Default: 46.
-      --style <name>       spotlight, ring, or outline. Default: spotlight.
+      --rect <x,y,w,h>     Target a control by its bounds. Values support percentages.
+      --message <text>     Instruction shown next to the pointer. Aliases: --text, --label.
+      --action <name>      point, click, double-click, scroll, drag, type, or hover.
+      --direction <name>   up, down, left, or right for scroll and drag. Default: down.
+      --steps <json>       Ordered JSON array of target/message objects for a walkthrough.
+      --duration <sec>     Optional legacy safety timeout. By default, the user closes the guide.
+      --radius <points>    Spacing around a target when positioning its prompt. Default: 46.
+      --style <name>       Legacy compatibility option; accepted but no longer changes the pointer UI.
       --origin <name>      top-left or bottom-left. Default: top-left.
       --screen <value>     main or a zero-based screen index. Default: main.
-      --cursor             Highlight the current cursor location.
-      --json <json>        Read x/y/rect/message/duration/style/origin from JSON.
+      --cursor             Place the guide at the current cursor location.
+      --json <json>        Read a target or a steps array from a JSON object.
       --dry-run            Resolve arguments and print the target without drawing.
       --help               Show this help.
 
     Agent contract:
       Use top-left coordinates from a screenshot unless you intentionally pass
-      --origin bottom-left. Prefer --rect for buttons, fields, and menu items.
+      --origin bottom-left. The guide remains until the user confirms it.
     """
 }
 
@@ -103,6 +157,116 @@ func popValue(_ args: inout [String], for option: String) throws -> String {
         throw ShowMeError.missingValue(option)
     }
     return args.removeFirst()
+}
+
+func jsonStringValue(_ value: Any?) -> String? {
+    if let value = value as? String {
+        return value
+    }
+    if let value = value as? NSNumber {
+        return value.stringValue
+    }
+    return nil
+}
+
+func parseGuideAction(_ raw: String, context: String) throws -> GuideAction {
+    let normalized = raw.lowercased().replacingOccurrences(of: "_", with: "-")
+    let aliases: [String: GuideAction] = [
+        "doubleclick": .doubleClick,
+        "dblclick": .doubleClick,
+        "tap": .click,
+        "wheel": .scroll,
+        "input": .type
+    ]
+    if let value = GuideAction(rawValue: normalized) ?? aliases[normalized] {
+        return value
+    }
+    throw ShowMeError.invalidValue("\(context) action '\(raw)' is unsupported. Use point, click, double-click, scroll, drag, type, or hover.")
+}
+
+func parseGuideDirection(_ raw: String, context: String) throws -> GuideDirection {
+    guard let value = GuideDirection(rawValue: raw.lowercased()) else {
+        throw ShowMeError.invalidValue("\(context) direction '\(raw)' is unsupported. Use up, down, left, or right.")
+    }
+    return value
+}
+
+func stepSpec(from object: [String: Any], index: Int) throws -> StepSpec {
+    var rect: String?
+    if let values = object["rect"] as? [Any] {
+        guard values.count == 4 else {
+            throw ShowMeError.invalidValue("Step \(index + 1) rect must contain x, y, width, and height.")
+        }
+        let parts = values.compactMap(jsonStringValue)
+        guard parts.count == 4 else {
+            throw ShowMeError.invalidValue("Step \(index + 1) rect values must be strings or numbers.")
+        }
+        rect = parts.joined(separator: ",")
+    } else {
+        rect = jsonStringValue(object["rect"])
+    }
+
+    let cursor = (object["cursor"] as? Bool) ?? false
+    let x = jsonStringValue(object["x"])
+    let y = jsonStringValue(object["y"])
+    guard cursor || rect != nil || (x != nil && y != nil) else {
+        throw ShowMeError.invalidValue("Step \(index + 1) needs x/y, rect, or cursor: true.")
+    }
+
+    var radius: CGFloat?
+    if let rawRadius = jsonStringValue(object["radius"]) {
+        guard let value = Double(rawRadius), value > 0 else {
+            throw ShowMeError.invalidValue("Step \(index + 1) radius must be a positive number.")
+        }
+        radius = CGFloat(value)
+    }
+
+    var origin: CoordinateOrigin?
+    if let rawOrigin = jsonStringValue(object["origin"]) {
+        guard let value = CoordinateOrigin(rawValue: rawOrigin) else {
+            throw ShowMeError.invalidValue("Step \(index + 1) origin must be top-left or bottom-left.")
+        }
+        origin = value
+    }
+
+    var action: GuideAction?
+    if let rawAction = jsonStringValue(object["action"] ?? object["interaction"]) {
+        action = try parseGuideAction(rawAction, context: "Step \(index + 1)")
+    }
+
+    var direction: GuideDirection?
+    if let rawDirection = jsonStringValue(object["direction"]) {
+        direction = try parseGuideDirection(rawDirection, context: "Step \(index + 1)")
+    }
+
+    return StepSpec(
+        x: x,
+        y: y,
+        rect: rect,
+        message: jsonStringValue(object["message"] ?? object["text"] ?? object["label"]),
+        cursor: cursor,
+        radius: radius,
+        origin: origin,
+        action: action,
+        direction: direction
+    )
+}
+
+func parseSteps(_ value: Any) throws -> [StepSpec] {
+    guard let objects = value as? [[String: Any]], !objects.isEmpty else {
+        throw ShowMeError.invalidValue("steps must be a non-empty array of objects.")
+    }
+    return try objects.enumerated().map { index, object in
+        try stepSpec(from: object, index: index)
+    }
+}
+
+func applyStepsJSON(_ json: String, to options: inout Options) throws {
+    guard let data = json.data(using: .utf8) else {
+        throw ShowMeError.invalidValue("--steps must be valid UTF-8.")
+    }
+    let raw = try JSONSerialization.jsonObject(with: data)
+    options.steps = try parseSteps(raw)
 }
 
 func applyJSON(_ json: String, to options: inout Options) throws {
@@ -115,55 +279,55 @@ func applyJSON(_ json: String, to options: inout Options) throws {
         throw ShowMeError.invalidValue("--json expects an object.")
     }
 
-    func stringValue(_ value: Any?) -> String? {
-        if let value = value as? String {
-            return value
-        }
-        if let value = value as? NSNumber {
-            return value.stringValue
-        }
-        return nil
-    }
-
-    if let value = stringValue(object["x"]) {
+    if let value = jsonStringValue(object["x"]) {
         options.x = value
     }
-    if let value = stringValue(object["y"]) {
+    if let value = jsonStringValue(object["y"]) {
         options.y = value
     }
-    if let value = stringValue(object["message"] ?? object["text"] ?? object["label"]) {
+    if let value = jsonStringValue(object["message"] ?? object["text"] ?? object["label"]) {
         options.message = value
     }
-    if let value = stringValue(object["duration"]), let duration = TimeInterval(value) {
-        options.duration = duration
+    if let value = jsonStringValue(object["duration"] ?? object["timeout"]), let timeout = TimeInterval(value), timeout > 0 {
+        options.timeout = timeout
     }
-    if let value = stringValue(object["radius"]), let radius = Double(value) {
+    if let value = jsonStringValue(object["radius"]), let radius = Double(value) {
         options.radius = CGFloat(radius)
     }
-    if let value = stringValue(object["origin"]) {
+    if let value = jsonStringValue(object["origin"]) {
         guard let origin = CoordinateOrigin(rawValue: value) else {
             throw ShowMeError.invalidValue("Unsupported origin '\(value)'. Use top-left or bottom-left.")
         }
         options.origin = origin
     }
-    if let value = stringValue(object["style"]) {
+    if let value = jsonStringValue(object["style"]) {
         guard let style = BeaconStyle(rawValue: value) else {
             throw ShowMeError.invalidValue("Unsupported style '\(value)'. Use spotlight, ring, or outline.")
         }
         options.style = style
     }
-    if let value = stringValue(object["screen"]) {
+    if let value = jsonStringValue(object["screen"]) {
         options.screen = value
+    }
+    if let value = jsonStringValue(object["action"] ?? object["interaction"]) {
+        options.action = try parseGuideAction(value, context: "Top-level")
+    }
+    if let value = jsonStringValue(object["direction"]) {
+        options.direction = try parseGuideDirection(value, context: "Top-level")
     }
 
     if let value = object["rect"] as? [Any], value.count == 4 {
-        let parts = value.compactMap { stringValue($0) }
+        let parts = value.compactMap { jsonStringValue($0) }
         guard parts.count == 4 else {
             throw ShowMeError.invalidValue("JSON rect array must contain four string or number values.")
         }
         options.rect = parts.joined(separator: ",")
-    } else if let value = stringValue(object["rect"]) {
+    } else if let value = jsonStringValue(object["rect"]) {
         options.rect = value
+    }
+
+    if let value = object["steps"] {
+        options.steps = try parseSteps(value)
     }
 }
 
@@ -188,12 +352,16 @@ func parseArguments() throws -> Options {
             options.rect = try popValue(&args, for: arg)
         case "--message", "--text", "--label":
             options.message = try popValue(&args, for: arg)
+        case "--action", "--interaction":
+            options.action = try parseGuideAction(try popValue(&args, for: arg), context: arg)
+        case "--direction":
+            options.direction = try parseGuideDirection(try popValue(&args, for: arg), context: arg)
         case "--duration":
             let value = try popValue(&args, for: arg)
             guard let duration = TimeInterval(value), duration > 0 else {
                 throw ShowMeError.invalidValue("--duration must be a positive number.")
             }
-            options.duration = duration
+            options.timeout = duration
         case "--radius":
             let value = try popValue(&args, for: arg)
             guard let radius = Double(value), radius > 0 else {
@@ -216,6 +384,8 @@ func parseArguments() throws -> Options {
             options.screen = try popValue(&args, for: arg)
         case "--json":
             try applyJSON(try popValue(&args, for: arg), to: &options)
+        case "--steps":
+            try applyStepsJSON(try popValue(&args, for: arg), to: &options)
         case "--cursor":
             options.cursor = true
         case "--demo":
@@ -372,6 +542,34 @@ func resolveTarget(options: Options, display: DisplayInfo) throws -> Target {
     )
 }
 
+func resolveGuideSteps(options: Options, display: DisplayInfo) throws -> [GuideStep] {
+    if options.steps.isEmpty {
+        return [GuideStep(
+            target: try resolveTarget(options: options, display: display),
+            message: options.message ?? "Look here",
+            action: options.action,
+            direction: options.direction
+        )]
+    }
+
+    return try options.steps.enumerated().map { index, spec in
+        var stepOptions = Options()
+        stepOptions.x = spec.x
+        stepOptions.y = spec.y
+        stepOptions.rect = spec.rect
+        stepOptions.cursor = spec.cursor
+        stepOptions.radius = spec.radius ?? options.radius
+        stepOptions.origin = spec.origin ?? options.origin
+
+        return GuideStep(
+            target: try resolveTarget(options: stepOptions, display: display),
+            message: spec.message ?? "Step \(index + 1)",
+            action: spec.action ?? options.action,
+            direction: spec.direction ?? options.direction
+        )
+    }
+}
+
 func clamp(_ value: CGFloat, _ minValue: CGFloat, _ maxValue: CGFloat) -> CGFloat {
     min(max(value, minValue), maxValue)
 }
@@ -380,283 +578,402 @@ func color(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat = 1) -> N
     NSColor(calibratedRed: red / 255, green: green / 255, blue: blue / 255, alpha: alpha)
 }
 
-final class BeaconView: NSView {
-    private let config: OverlayConfig
-    private let startTime = Date()
-    private let displayFont = NSFont(name: "Avenir Next Condensed Demi Bold", size: 17) ?? NSFont.systemFont(ofSize: 16, weight: .semibold)
-    private let smallFont = NSFont(name: "DIN Alternate Bold", size: 12) ?? NSFont.systemFont(ofSize: 12, weight: .bold)
-
-    override var isFlipped: Bool {
-        true
+func guideActionLabel(for action: GuideAction, direction: GuideDirection) -> String {
+    let directionName: String = switch direction {
+    case .up: "向上"
+    case .down: "向下"
+    case .left: "向左"
+    case .right: "向右"
     }
 
-    init(frame: CGRect, config: OverlayConfig) {
-        self.config = config
+    return switch action {
+    case .point: "查看"
+    case .click: "单击"
+    case .doubleClick: "双击"
+    case .scroll: "\(directionName)滚动"
+    case .drag: "\(directionName)拖动"
+    case .type: "输入"
+    case .hover: "悬停"
+    }
+}
+
+private let guideMessageFont = NSFont(name: "Avenir Next Demi Bold", size: 17) ?? NSFont.systemFont(ofSize: 17, weight: .semibold)
+private let guideCaptionFont = NSFont(name: "DIN Alternate Bold", size: 12) ?? NSFont.systemFont(ofSize: 12, weight: .bold)
+
+@MainActor
+func guidePromptRect(for step: GuideStep, in bounds: CGRect) -> CGRect {
+    let maxWidth = min(360, bounds.width - 48)
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.lineBreakMode = .byWordWrapping
+    paragraph.lineSpacing = 3
+    let text = NSAttributedString(string: step.message, attributes: [
+        .font: guideMessageFont,
+        .paragraphStyle: paragraph
+    ])
+    let measured = text.boundingRect(
+        with: CGSize(width: maxWidth - 40, height: 240),
+        options: [.usesLineFragmentOrigin, .usesFontLeading]
+    )
+    let width = min(maxWidth, max(240, ceil(measured.width) + 40))
+    let height = max(132, ceil(measured.height) + 102)
+    let point = step.target.point
+    let spacing = min(max(step.target.radius, 28), 84) + 28
+    let preferredX = point.x < bounds.midX
+        ? point.x + spacing
+        : point.x - spacing - width
+    let preferredY = point.y - height / 2
+
+    return CGRect(
+        x: clamp(preferredX, 24, bounds.width - width - 24),
+        y: clamp(preferredY, 24, bounds.height - height - 24),
+        width: width,
+        height: height
+    )
+}
+
+final class GuideOverlayView: NSView {
+    private var step: GuideStep
+    private var promptRect: CGRect
+    private var appearedAt = Date()
+
+    override var isFlipped: Bool { true }
+
+    init(frame: CGRect, step: GuideStep, promptRect: CGRect) {
+        self.step = step
+        self.promptRect = promptRect
         super.init(frame: frame)
         wantsLayer = true
         layer?.isOpaque = false
     }
 
-    required init?(coder: NSCoder) {
-        nil
+    required init?(coder: NSCoder) { nil }
+
+    func show(step: GuideStep, promptRect: CGRect) {
+        self.step = step
+        self.promptRect = promptRect
+        appearedAt = Date()
+        needsDisplay = true
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        guard let context = NSGraphicsContext.current?.cgContext else {
-            return
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let elapsed = Date().timeIntervalSince(appearedAt)
+        let opacity = clamp(CGFloat(elapsed / 0.18), 0, 1)
+        let point = step.target.point
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        drawConnector(from: promptRect, to: point, context: context, opacity: opacity)
+
+        switch step.action {
+        case .scroll:
+            drawScrollMouse(
+                at: point,
+                direction: step.direction,
+                elapsed: elapsed,
+                reduceMotion: reduceMotion,
+                context: context,
+                opacity: opacity
+            )
+        case .drag:
+            let travel = reduceMotion ? 0 : CGFloat((sin(elapsed * 3) + 1) / 2) * 22
+            let vector = step.direction.vector
+            drawDirectionArrow(from: point, direction: step.direction, length: 54, context: context, opacity: 0.72 * opacity)
+            drawPointer(
+                at: CGPoint(x: point.x + vector.dx * travel, y: point.y + vector.dy * travel),
+                context: context,
+                opacity: opacity
+            )
+        default:
+            drawPointer(at: point, context: context, opacity: opacity)
+            if step.action == .click || step.action == .doubleClick {
+                drawClickFeedback(
+                    at: point,
+                    doubleClick: step.action == .doubleClick,
+                    elapsed: elapsed,
+                    reduceMotion: reduceMotion,
+                    context: context,
+                    opacity: opacity
+                )
+            } else if step.action == .type {
+                drawActionBadge("⌨  TYPE", near: point, context: context, opacity: opacity)
+            } else if step.action == .hover {
+                drawActionBadge("HOVER", near: point, context: context, opacity: opacity)
+            }
         }
-
-        let elapsed = Date().timeIntervalSince(startTime)
-        let fadeIn = clamp(CGFloat(elapsed / 0.18), 0, 1)
-        let fadeOut = clamp(CGFloat((config.duration - elapsed) / 0.35), 0, 1)
-        let opacity = min(fadeIn, fadeOut)
-        let pulse = CGFloat((sin(elapsed * 7.2) + 1) / 2)
-
-        drawScrim(opacity: opacity)
-        drawLocator(context: context, opacity: opacity, pulse: pulse)
-        drawLabel(context: context, opacity: opacity)
     }
 
-    private func drawScrim(opacity: CGFloat) {
-        guard config.style == .spotlight else {
-            return
-        }
-
-        color(red: 5, green: 5, blue: 6, alpha: 0.18 * opacity).setFill()
-        bounds.fill()
-
-        let target = config.target
-        let radius = target.radius + 46
-        let rect = CGRect(
-            x: target.point.x - radius,
-            y: target.point.y - radius,
-            width: radius * 2,
-            height: radius * 2
+    private func drawConnector(from rect: CGRect, to point: CGPoint, context: CGContext, opacity: CGFloat) {
+        let start = CGPoint(
+            x: point.x < rect.midX ? rect.minX : rect.maxX,
+            y: clamp(point.y, rect.minY + 24, rect.maxY - 24)
         )
-        let glow = NSGradient(colors: [
-            color(red: 66, green: 223, blue: 255, alpha: 0.18 * opacity),
-            color(red: 255, green: 95, blue: 210, alpha: 0.12 * opacity),
-            color(red: 251, green: 255, blue: 114, alpha: 0.10 * opacity),
-            color(red: 118, green: 255, blue: 193, alpha: 0)
-        ])
-        glow?.draw(in: NSBezierPath(ovalIn: rect), angle: 28)
-    }
-
-    private func drawLocator(context: CGContext, opacity: CGFloat, pulse: CGFloat) {
-        let target = config.target
-        let point = target.point
-        let white = color(red: 255, green: 255, blue: 251, alpha: opacity)
-        let ink = color(red: 5, green: 5, blue: 6, alpha: 0.52 * opacity)
-
-        if let rect = target.rect {
-            let padded = rect.insetBy(dx: -10, dy: -10)
-            let path = NSBezierPath(roundedRect: padded, xRadius: 14, yRadius: 14)
-
-            ink.setFill()
-            path.fill()
-
-            context.saveGState()
-            context.setShadow(offset: .zero, blur: 20, color: color(red: 66, green: 223, blue: 255, alpha: 0.20 * opacity).cgColor)
-            white.setStroke()
-            path.lineWidth = 4
-            path.stroke()
-            context.restoreGState()
-        }
-
-        let baseRadius = target.radius
-        let pulseRadius = baseRadius + 12 + pulse * 18
+        let direction: CGFloat = point.x < rect.midX ? -1 : 1
 
         context.saveGState()
-        context.setShadow(offset: CGSize(width: 0, height: 0), blur: 28, color: color(red: 255, green: 95, blue: 210, alpha: 0.24 * opacity).cgColor)
-        drawPrismRing(
-            context: context,
-            center: point,
-            radius: pulseRadius,
-            lineWidth: 3,
-            opacity: opacity * max(0.08, 0.26 * (1 - pulse)),
-            rotation: CGFloat(elapsedAngle())
-        )
-
-        context.setShadow(offset: CGSize(width: 0, height: 0), blur: 24, color: color(red: 66, green: 223, blue: 255, alpha: 0.34 * opacity).cgColor)
-        drawPrismRing(
-            context: context,
-            center: point,
-            radius: baseRadius,
-            lineWidth: 5,
-            opacity: opacity,
-            rotation: CGFloat(elapsedAngle() * 0.72)
-        )
-
-        if config.isCursor {
-            drawCursorWake(at: point, context: context, opacity: opacity)
-        } else {
-            color(red: 255, green: 255, blue: 251, alpha: 0.95 * opacity).setFill()
-            NSBezierPath(ovalIn: CGRect(x: point.x - 4, y: point.y - 4, width: 8, height: 8)).fill()
-        }
-        context.restoreGState()
-    }
-
-    private func elapsedAngle() -> CGFloat {
-        CGFloat(Date().timeIntervalSince(startTime) * 1.7)
-    }
-
-    private func prismPalette(opacity: CGFloat) -> [NSColor] {
-        [
-            color(red: 66, green: 223, blue: 255, alpha: opacity),
-            color(red: 107, green: 124, blue: 255, alpha: opacity),
-            color(red: 162, green: 101, blue: 255, alpha: opacity),
-            color(red: 255, green: 95, blue: 210, alpha: opacity),
-            color(red: 255, green: 117, blue: 107, alpha: opacity),
-            color(red: 251, green: 255, blue: 114, alpha: opacity),
-            color(red: 118, green: 255, blue: 193, alpha: opacity)
-        ]
-    }
-
-    private func drawPrismRing(context: CGContext, center: CGPoint, radius: CGFloat, lineWidth: CGFloat, opacity: CGFloat, rotation: CGFloat) {
-        let colors = prismPalette(opacity: opacity)
-        let step = (CGFloat.pi * 2) / CGFloat(colors.count)
-
-        context.saveGState()
+        context.setStrokeColor(color(red: 255, green: 252, blue: 240, alpha: 0.78 * opacity).cgColor)
+        context.setLineWidth(2)
         context.setLineCap(.round)
-        context.setLineWidth(lineWidth)
-
-        for (index, color) in colors.enumerated() {
-            let start = rotation + CGFloat(index) * step
-            let end = start + step * 0.82
-            context.setStrokeColor(color.cgColor)
-            context.addArc(center: center, radius: radius, startAngle: start, endAngle: end, clockwise: false)
-            context.strokePath()
-        }
-
+        context.setLineDash(phase: 0, lengths: [5, 6])
+        context.move(to: start)
+        context.addCurve(
+            to: point,
+            control1: CGPoint(x: start.x + 34 * direction, y: start.y),
+            control2: CGPoint(x: point.x - 42 * direction, y: point.y + 18)
+        )
+        context.strokePath()
         context.restoreGState()
     }
 
-    private func drawCursorWake(at point: CGPoint, context: CGContext, opacity: CGFloat) {
-        let glow = NSGradient(colors: prismPalette(opacity: 0.24 * opacity) + [color(red: 255, green: 255, blue: 251, alpha: 0)])
-        let glowRect = CGRect(x: point.x - 44, y: point.y - 44, width: 88, height: 88)
-        glow?.draw(in: NSBezierPath(ovalIn: glowRect), angle: -24)
-
+    private func drawPointer(at point: CGPoint, context: CGContext, opacity: CGFloat) {
         let cursor = NSBezierPath()
-        cursor.move(to: CGPoint(x: point.x - 9, y: point.y - 12))
-        cursor.line(to: CGPoint(x: point.x - 9, y: point.y + 34))
-        cursor.line(to: CGPoint(x: point.x + 5, y: point.y + 20))
-        cursor.line(to: CGPoint(x: point.x + 15, y: point.y + 39))
-        cursor.line(to: CGPoint(x: point.x + 26, y: point.y + 33))
-        cursor.line(to: CGPoint(x: point.x + 15, y: point.y + 15))
-        cursor.line(to: CGPoint(x: point.x + 36, y: point.y + 15))
+        cursor.move(to: point)
+        cursor.line(to: CGPoint(x: point.x + 1, y: point.y + 43))
+        cursor.line(to: CGPoint(x: point.x + 12, y: point.y + 32))
+        cursor.line(to: CGPoint(x: point.x + 22, y: point.y + 50))
+        cursor.line(to: CGPoint(x: point.x + 33, y: point.y + 44))
+        cursor.line(to: CGPoint(x: point.x + 23, y: point.y + 27))
+        cursor.line(to: CGPoint(x: point.x + 39, y: point.y + 26))
         cursor.close()
 
         context.saveGState()
-        context.setShadow(offset: .zero, blur: 18, color: color(red: 66, green: 223, blue: 255, alpha: 0.34 * opacity).cgColor)
-        color(red: 255, green: 255, blue: 251, alpha: 0.98 * opacity).setFill()
+        context.setShadow(
+            offset: CGSize(width: 5, height: 5),
+            blur: 0,
+            color: color(red: 239, green: 73, blue: 52, alpha: 0.94 * opacity).cgColor
+        )
+        color(red: 255, green: 252, blue: 240, alpha: opacity).setFill()
         cursor.fill()
-        color(red: 5, green: 5, blue: 6, alpha: 0.88 * opacity).setStroke()
-        cursor.lineWidth = 2
-        cursor.stroke()
         context.restoreGState()
+
+        color(red: 5, green: 5, blue: 6, alpha: opacity).setStroke()
+        cursor.lineWidth = 2.5
+        cursor.lineJoinStyle = .round
+        cursor.stroke()
     }
 
-    private func drawLabel(context: CGContext, opacity: CGFloat) {
-        let point = config.target.point
-        let maxLabelWidth = min(bounds.width - 48, 360)
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byWordWrapping
-        paragraph.lineSpacing = 2
-
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: displayFont,
-            .foregroundColor: color(red: 255, green: 252, blue: 240, alpha: opacity),
-            .paragraphStyle: paragraph
-        ]
-        let text = NSAttributedString(string: config.message, attributes: attributes)
-        let measured = text.boundingRect(
-            with: CGSize(width: maxLabelWidth - 36, height: 200),
-            options: [.usesLineFragmentOrigin, .usesFontLeading]
-        )
-
-        let captionAttributes: [NSAttributedString.Key: Any] = [
-            .font: smallFont,
-            .foregroundColor: color(red: 66, green: 223, blue: 255, alpha: 0.86 * opacity)
-        ]
-        let caption = NSAttributedString(string: config.isCursor ? "CURSOR AWAKE" : "SHOW ME", attributes: captionAttributes)
-
-        let bubbleWidth = min(maxLabelWidth, max(178, ceil(measured.width) + 36))
-        let bubbleHeight = ceil(measured.height) + 56
-        let bubbleX: CGFloat
-        if point.x + config.target.radius + 28 + bubbleWidth < bounds.width - 24 {
-            bubbleX = point.x + config.target.radius + 28
+    private func drawClickFeedback(at point: CGPoint, doubleClick: Bool, elapsed: TimeInterval, reduceMotion: Bool, context: CGContext, opacity: CGFloat) {
+        let phase = elapsed.truncatingRemainder(dividingBy: 1.35)
+        let isActive: Bool
+        if reduceMotion {
+            isActive = true
+        } else if doubleClick {
+            isActive = phase < 0.16 || (phase > 0.25 && phase < 0.41)
         } else {
-            bubbleX = point.x - config.target.radius - 28 - bubbleWidth
+            isActive = phase < 0.2
         }
-
-        let above = point.y > bounds.height * 0.54
-        let preferredY = above
-            ? point.y - config.target.radius - 30 - bubbleHeight
-            : point.y + config.target.radius + 30
-        let bubbleRect = CGRect(
-            x: clamp(bubbleX, 24, bounds.width - bubbleWidth - 24),
-            y: clamp(preferredY, 24, bounds.height - bubbleHeight - 24),
-            width: bubbleWidth,
-            height: bubbleHeight
-        )
-
-        let targetEdge = CGPoint(
-            x: clamp(point.x, bubbleRect.minX, bubbleRect.maxX),
-            y: clamp(point.y, bubbleRect.minY, bubbleRect.maxY)
-        )
-        let bubbleAnchor = CGPoint(
-            x: clamp(point.x, bubbleRect.minX + 18, bubbleRect.maxX - 18),
-            y: point.y < bubbleRect.midY ? bubbleRect.minY : bubbleRect.maxY
-        )
+        let feedbackOpacity: CGFloat = isActive ? opacity : opacity * 0.22
 
         context.saveGState()
+        context.setStrokeColor(color(red: 251, green: 255, blue: 114, alpha: feedbackOpacity).cgColor)
+        context.setLineWidth(3)
         context.setLineCap(.round)
-        context.setLineWidth(2)
-        context.setStrokeColor(color(red: 255, green: 255, blue: 251, alpha: 0.74 * opacity).cgColor)
-        context.move(to: bubbleAnchor)
-        context.addLine(to: targetEdge)
+        for angle in [-2.9, -2.25, -1.55] as [CGFloat] {
+            context.move(to: CGPoint(x: point.x + cos(angle) * 9, y: point.y + sin(angle) * 9))
+            context.addLine(to: CGPoint(x: point.x + cos(angle) * 17, y: point.y + sin(angle) * 17))
+        }
         context.strokePath()
         context.restoreGState()
 
-        let bubblePath = NSBezierPath(roundedRect: bubbleRect, xRadius: 18, yRadius: 18)
-        color(red: 5, green: 5, blue: 6, alpha: 0.88 * opacity).setFill()
-        bubblePath.fill()
-        color(red: 255, green: 255, blue: 251, alpha: 0.34 * opacity).setStroke()
-        bubblePath.lineWidth = 1
-        bubblePath.stroke()
-
-        context.saveGState()
-        context.setLineCap(.round)
-        context.setLineWidth(3)
-        drawPrismLine(context: context, from: CGPoint(x: bubbleRect.minX + 18, y: bubbleRect.minY + 1.5), to: CGPoint(x: bubbleRect.maxX - 18, y: bubbleRect.minY + 1.5), opacity: opacity)
-        context.restoreGState()
-
-        caption.draw(in: CGRect(x: bubbleRect.minX + 18, y: bubbleRect.minY + 13, width: bubbleRect.width - 36, height: 16))
-        text.draw(in: CGRect(x: bubbleRect.minX + 18, y: bubbleRect.minY + 31, width: bubbleRect.width - 36, height: bubbleRect.height - 42))
+        if doubleClick {
+            drawActionBadge("×2", near: CGPoint(x: point.x, y: point.y - 3), context: context, opacity: opacity)
+        }
     }
 
-    private func drawPrismLine(context: CGContext, from start: CGPoint, to end: CGPoint, opacity: CGFloat) {
-        let colors = prismPalette(opacity: opacity)
-        let segments = max(colors.count, 1)
-        let span = end.x - start.x
+    private func drawScrollMouse(at point: CGPoint, direction: GuideDirection, elapsed: TimeInterval, reduceMotion: Bool, context: CGContext, opacity: CGFloat) {
+        let mouseRect = CGRect(x: point.x - 20, y: point.y - 28, width: 40, height: 56)
+        let mouse = NSBezierPath(roundedRect: mouseRect, xRadius: 20, yRadius: 20)
 
-        for (index, color) in colors.enumerated() {
-            let x1 = start.x + span * CGFloat(index) / CGFloat(segments)
-            let x2 = start.x + span * CGFloat(index + 1) / CGFloat(segments)
-            context.setStrokeColor(color.cgColor)
-            context.move(to: CGPoint(x: x1, y: start.y))
-            context.addLine(to: CGPoint(x: x2, y: end.y))
-            context.strokePath()
+        context.saveGState()
+        context.setShadow(offset: CGSize(width: 5, height: 5), blur: 0, color: color(red: 239, green: 73, blue: 52, alpha: 0.94 * opacity).cgColor)
+        color(red: 255, green: 252, blue: 240, alpha: opacity).setFill()
+        mouse.fill()
+        context.restoreGState()
+        color(red: 5, green: 5, blue: 6, alpha: opacity).setStroke()
+        mouse.lineWidth = 2.5
+        mouse.stroke()
+
+        let wheelTravel = reduceMotion ? 0 : CGFloat(sin(elapsed * 4.2)) * 4
+        let wheel = NSBezierPath()
+        if direction == .left || direction == .right {
+            wheel.move(to: CGPoint(x: point.x - 6 + wheelTravel, y: point.y - 11))
+            wheel.line(to: CGPoint(x: point.x + 6 + wheelTravel, y: point.y - 11))
+        } else {
+            wheel.move(to: CGPoint(x: point.x, y: point.y - 17 + wheelTravel))
+            wheel.line(to: CGPoint(x: point.x, y: point.y - 6 + wheelTravel))
+        }
+        wheel.lineWidth = 3
+        wheel.lineCapStyle = .round
+        color(red: 5, green: 5, blue: 6, alpha: opacity).setStroke()
+        wheel.stroke()
+
+        drawDirectionArrow(from: point, direction: direction, length: 34, sideOffset: 34, context: context, opacity: opacity)
+    }
+
+    private func drawDirectionArrow(from point: CGPoint, direction: GuideDirection, length: CGFloat, sideOffset: CGFloat = 0, context: CGContext, opacity: CGFloat) {
+        let vector = direction.vector
+        let side = CGVector(dx: vector.dy, dy: -vector.dx)
+        let center = CGPoint(x: point.x + side.dx * sideOffset, y: point.y + side.dy * sideOffset)
+        let start = CGPoint(x: center.x - vector.dx * length / 2, y: center.y - vector.dy * length / 2)
+        let end = CGPoint(x: center.x + vector.dx * length / 2, y: center.y + vector.dy * length / 2)
+        let headLength: CGFloat = 8
+
+        context.saveGState()
+        context.setStrokeColor(color(red: 66, green: 223, blue: 255, alpha: opacity).cgColor)
+        context.setLineWidth(3)
+        context.setLineCap(.round)
+        context.move(to: start)
+        context.addLine(to: end)
+        context.move(to: end)
+        context.addLine(to: CGPoint(
+            x: end.x - vector.dx * headLength + side.dx * headLength * 0.65,
+            y: end.y - vector.dy * headLength + side.dy * headLength * 0.65
+        ))
+        context.move(to: end)
+        context.addLine(to: CGPoint(
+            x: end.x - vector.dx * headLength - side.dx * headLength * 0.65,
+            y: end.y - vector.dy * headLength - side.dy * headLength * 0.65
+        ))
+        context.strokePath()
+        context.restoreGState()
+    }
+
+    private func drawActionBadge(_ label: String, near point: CGPoint, context: CGContext, opacity: CGFloat) {
+        let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .bold)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: color(red: 5, green: 5, blue: 6, alpha: opacity)
+        ]
+        let size = (label as NSString).size(withAttributes: attributes)
+        let rect = CGRect(x: point.x + 37, y: point.y - 18, width: size.width + 16, height: 24)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+        color(red: 251, green: 255, blue: 114, alpha: opacity).setFill()
+        path.fill()
+        color(red: 5, green: 5, blue: 6, alpha: opacity).setStroke()
+        path.lineWidth = 2
+        path.stroke()
+        (label as NSString).draw(at: CGPoint(x: rect.minX + 8, y: rect.minY + 5), withAttributes: attributes)
+    }
+}
+
+final class GuideButton: NSButton {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+final class GuidePromptView: NSView {
+    private let step: GuideStep
+    private let stepIndex: Int
+    private let stepCount: Int
+    private let onAdvance: () -> Void
+    private let onClose: () -> Void
+    private let primaryButton = GuideButton()
+    private let closeButton = GuideButton()
+
+    override var isFlipped: Bool { true }
+
+    init(frame: CGRect, step: GuideStep, stepIndex: Int, stepCount: Int, onAdvance: @escaping () -> Void, onClose: @escaping () -> Void) {
+        self.step = step
+        self.stepIndex = stepIndex
+        self.stepCount = stepCount
+        self.onAdvance = onAdvance
+        self.onClose = onClose
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.isOpaque = false
+
+        primaryButton.title = stepIndex + 1 < stepCount ? "下一步" : "完成"
+        primaryButton.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
+        primaryButton.contentTintColor = color(red: 5, green: 5, blue: 6)
+        primaryButton.isBordered = false
+        primaryButton.wantsLayer = true
+        primaryButton.layer?.backgroundColor = color(red: 251, green: 255, blue: 114).cgColor
+        primaryButton.layer?.cornerRadius = 9
+        primaryButton.target = self
+        primaryButton.action = #selector(advance)
+        primaryButton.setAccessibilityLabel(stepIndex + 1 < stepCount ? "下一步" : "完成并关闭指引")
+        addSubview(primaryButton)
+
+        closeButton.title = "×"
+        closeButton.font = NSFont.systemFont(ofSize: 20, weight: .regular)
+        closeButton.contentTintColor = color(red: 255, green: 252, blue: 240, alpha: 0.72)
+        closeButton.isBordered = false
+        closeButton.target = self
+        closeButton.action = #selector(closeGuide)
+        closeButton.setAccessibilityLabel("关闭指引")
+        addSubview(closeButton)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override func layout() {
+        super.layout()
+        primaryButton.frame = CGRect(x: bounds.width - 106, y: bounds.height - 49, width: 86, height: 31)
+        closeButton.frame = CGRect(x: bounds.width - 40, y: 9, width: 28, height: 28)
+    }
+
+    @objc private func advance() { onAdvance() }
+    @objc private func closeGuide() { onClose() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let background = NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 3), xRadius: 18, yRadius: 18)
+
+        context.saveGState()
+        context.setShadow(offset: CGSize(width: 6, height: 6), blur: 0, color: color(red: 5, green: 5, blue: 6, alpha: 0.34).cgColor)
+        color(red: 5, green: 5, blue: 6, alpha: 0.94).setFill()
+        background.fill()
+        context.restoreGState()
+
+        color(red: 255, green: 252, blue: 240, alpha: 0.34).setStroke()
+        background.lineWidth = 1
+        background.stroke()
+
+        let accent = NSBezierPath()
+        accent.move(to: CGPoint(x: 22, y: 4.5))
+        accent.line(to: CGPoint(x: bounds.width - 22, y: 4.5))
+        accent.lineWidth = 3
+        color(red: 239, green: 73, blue: 52).setStroke()
+        accent.stroke()
+
+        let actionLabel = guideActionLabel(for: step.action, direction: step.direction)
+        let caption = stepCount > 1
+            ? "SHOW ME  ·  \(actionLabel)  ·  \(stepIndex + 1) / \(stepCount)"
+            : "SHOW ME  ·  \(actionLabel)"
+        (caption as NSString).draw(in: CGRect(x: 20, y: 18, width: bounds.width - 62, height: 16), withAttributes: [
+            .font: guideCaptionFont,
+            .foregroundColor: color(red: 66, green: 223, blue: 255, alpha: 0.92)
+        ])
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byWordWrapping
+        paragraph.lineSpacing = 3
+        (step.message as NSString).draw(
+            with: CGRect(x: 20, y: 43, width: bounds.width - 40, height: bounds.height - 96),
+            options: [.usesLineFragmentOrigin, .usesFontLeading],
+            attributes: [
+                .font: guideMessageFont,
+                .foregroundColor: color(red: 255, green: 252, blue: 240),
+                .paragraphStyle: paragraph
+            ]
+        )
+
+        if stepCount > 1 {
+            let progress = "第 \(stepIndex + 1) 步，共 \(stepCount) 步"
+            (progress as NSString).draw(in: CGRect(x: 20, y: bounds.height - 42, width: bounds.width - 142, height: 20), withAttributes: [
+                .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+                .foregroundColor: color(red: 255, green: 252, blue: 240, alpha: 0.62)
+            ])
         }
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let config: OverlayConfig
     private let startedAt = Date()
-    private var window: NSPanel?
+    private var currentStepIndex = 0
+    private var overlayWindow: NSPanel?
+    private var promptWindow: NSPanel?
     private var timer: Timer?
-    private weak var beaconView: BeaconView?
+    private weak var overlayView: GuideOverlayView?
 
     init(config: OverlayConfig) {
         self.config = config
@@ -664,6 +981,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let screenFrame = config.display.frame
+        let localBounds = CGRect(origin: .zero, size: screenFrame.size)
+        let firstStep = config.steps[0]
+        let firstPromptRect = guidePromptRect(for: firstStep, in: localBounds)
         let panel = NSPanel(
             contentRect: screenFrame,
             styleMask: [.borderless, .nonactivatingPanel],
@@ -677,52 +997,121 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.level = .screenSaver
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
 
-        let view = BeaconView(frame: CGRect(origin: .zero, size: screenFrame.size), config: config)
+        let view = GuideOverlayView(frame: localBounds, step: firstStep, promptRect: firstPromptRect)
         panel.contentView = view
         panel.orderFrontRegardless()
 
-        self.window = panel
-        self.beaconView = view
+        overlayWindow = panel
+        overlayView = view
+        showStep(at: 0)
 
-        timer = Timer(timeInterval: 1.0 / 60.0, target: self, selector: #selector(tick(_:)), userInfo: nil, repeats: true)
+        timer = Timer(timeInterval: 1.0 / 30.0, target: self, selector: #selector(tick(_:)), userInfo: nil, repeats: true)
         if let timer {
             RunLoop.main.add(timer, forMode: .common)
         }
     }
 
+    private func showStep(at index: Int) {
+        currentStepIndex = index
+        let step = config.steps[index]
+        let screenFrame = config.display.frame
+        let localBounds = CGRect(origin: .zero, size: screenFrame.size)
+        let promptRect = guidePromptRect(for: step, in: localBounds)
+        overlayView?.show(step: step, promptRect: promptRect)
+
+        promptWindow?.orderOut(nil)
+        let globalPromptRect = CGRect(
+            x: screenFrame.minX + promptRect.minX,
+            y: screenFrame.maxY - promptRect.maxY,
+            width: promptRect.width,
+            height: promptRect.height
+        )
+        let panel = NSPanel(
+            contentRect: globalPromptRect,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.ignoresMouseEvents = false
+        panel.hasShadow = false
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue + 1)
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.hidesOnDeactivate = false
+
+        let promptView = GuidePromptView(
+            frame: CGRect(origin: .zero, size: promptRect.size),
+            step: step,
+            stepIndex: index,
+            stepCount: config.steps.count,
+            onAdvance: { [weak self] in self?.advance() },
+            onClose: { [weak self] in self?.finish() }
+        )
+        panel.contentView = promptView
+        panel.orderFrontRegardless()
+        promptWindow = panel
+    }
+
+    private func advance() {
+        let nextIndex = currentStepIndex + 1
+        if nextIndex < config.steps.count {
+            showStep(at: nextIndex)
+        } else {
+            finish()
+        }
+    }
+
+    private func finish() {
+        timer?.invalidate()
+        promptWindow?.orderOut(nil)
+        overlayWindow?.orderOut(nil)
+        NSApp.terminate(nil)
+    }
+
     @objc @MainActor private func tick(_ timer: Timer) {
-        beaconView?.needsDisplay = true
-        if Date().timeIntervalSince(startedAt) > config.duration {
-            timer.invalidate()
-            NSApp.terminate(nil)
+        overlayView?.needsDisplay = true
+        if let timeout = config.timeout, Date().timeIntervalSince(startedAt) > timeout {
+            finish()
         }
     }
 }
 
 func printDryRun(config: OverlayConfig) {
-    let target = config.target
     var object: [String: Any] = [
         "screen": [
             "width": Int(config.display.frame.width),
             "height": Int(config.display.frame.height),
             "source": config.display.source
         ],
-        "point": [
-            "x": Int(target.point.x),
-            "y": Int(target.point.y)
-        ],
-        "message": config.message,
-        "duration": config.duration,
-        "style": config.style.rawValue
+        "interactive": true,
+        "steps": config.steps.map { step -> [String: Any] in
+            var value: [String: Any] = [
+                "point": [
+                    "x": Int(step.target.point.x),
+                    "y": Int(step.target.point.y)
+                ],
+                "message": step.message,
+                "action": step.action.rawValue
+            ]
+            if step.action.requiresDirection {
+                value["direction"] = step.direction.rawValue
+            }
+            if let rect = step.target.rect {
+                value["rect"] = [
+                    "x": Int(rect.minX),
+                    "y": Int(rect.minY),
+                    "width": Int(rect.width),
+                    "height": Int(rect.height)
+                ]
+            }
+            return value
+        }
     ]
 
-    if let rect = target.rect {
-        object["rect"] = [
-            "x": Int(rect.minX),
-            "y": Int(rect.minY),
-            "width": Int(rect.width),
-            "height": Int(rect.height)
-        ]
+    if let timeout = config.timeout {
+        object["timeout"] = timeout
     }
 
     if let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
@@ -740,19 +1129,16 @@ do {
     }
 
     if options.version {
-        print("showme 0.1.0")
+        print("showme 0.3.0")
         exit(0)
     }
 
     let display = try selectedDisplay(from: options.screen)
-    let target = try resolveTarget(options: options, display: display)
+    let steps = try resolveGuideSteps(options: options, display: display)
     let config = OverlayConfig(
         display: display,
-        target: target,
-        message: options.message ?? "Look here",
-        duration: options.duration,
-        style: options.style,
-        isCursor: options.cursor
+        steps: steps,
+        timeout: options.timeout
     )
 
     if options.dryRun {

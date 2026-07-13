@@ -6,7 +6,7 @@
     <title>ShowMe — AI 的屏幕指路层</title>
     <meta
       name="description"
-      content="ShowMe 是一个轻量的 macOS 屏幕信标。AI 用一条本地命令在屏幕上画圈、箭头和提示，把“这里”真的指给你看。"
+      content="ShowMe 是一个轻量的 macOS 屏幕指引。AI 用鼠标动画演示点击、双击、滚动等动作，也可以连续带你完成多步操作。"
     />
     <meta name="theme-color" content="#ef4934" />
     <link rel="icon" href="./assets/showme-mark.svg" />
@@ -16,7 +16,6 @@
   <body>
     <a class="skip-link" href="#main-content">跳到主要内容</a>
     <div class="page-backdrop" aria-hidden="true"></div>
-    <div class="cursor-echo" aria-hidden="true"><span></span></div>
 
     <header class="site-header">
       <a class="brand" href="#top" aria-label="ShowMe 首页">
@@ -44,7 +43,7 @@
         <div class="hero-orbit hero-orbit-two" aria-hidden="true">LOCAL TOOL</div>
 
         <div class="hero-copy">
-          <p class="sticker hero-eyebrow">MACOS SCREEN BEACON / 不接管，只指路</p>
+          <p class="sticker hero-eyebrow">MACOS SCREEN GUIDE / 不接管，只指路</p>
           <h1 id="hero-title">
             <span class="hero-line">AI 不再说</span>
             <span class="hero-line hero-line-outline">“在那边”</span>
@@ -52,7 +51,7 @@
           </h1>
           <div class="hero-bottom">
             <p class="hero-lede">
-              你只要说一句 “Show me”。AI 找到目标后调用一条本地命令，屏幕上立刻出现圈、箭头和一句人话提示。
+              你只要说一句 “Show me”。AI 找到目标后调用一条本地命令，用鼠标动画告诉你该点击、双击还是滚动。
             </p>
             <div class="hero-actions">
               <a class="button button-ink" href="#composer">
@@ -72,7 +71,7 @@
             <div class="stage-topbar">
               <div class="traffic-lights" aria-hidden="true"><span></span><span></span><span></span></div>
               <p>Settings.app</p>
-              <span class="live-pill"><i></i> BEACON READY</span>
+              <span class="live-pill"><i></i> GUIDE READY</span>
             </div>
 
             <div class="mock-desktop">
@@ -91,14 +90,10 @@
 
               <button class="mock-export" type="button" tabindex="-1">Export</button>
               <div class="screen-cursor" aria-hidden="true"></div>
-              <div class="hero-beacon" aria-hidden="true">
-                <span class="hero-beacon-ring ring-a"></span>
-                <span class="hero-beacon-ring ring-b"></span>
-                <span class="hero-beacon-ring ring-c"></span>
-              </div>
               <div class="beacon-callout">
-                <span>SHOWME FOUND IT</span>
+                <span>SHOW ME · 单击 · 1 / 1</span>
                 <strong>就是这个导出按钮</strong>
+                <button id="demoDone" type="button">完成</button>
               </div>
             </div>
           </div>
@@ -121,7 +116,7 @@
         <div class="section-kicker reveal"><span>01</span> HOW IT WORKS</div>
         <div class="process-heading reveal">
           <h2 id="process-title">一句话进去，<br /><span>一个明确位置</span>出来。</h2>
-          <p>没有远程控制，没有接管鼠标。只有一次短暂、清楚、看得懂的视觉指引。</p>
+          <p>没有远程控制，没有接管鼠标。指引会一直等你确认，也可以像教程一样一步步往下走。</p>
         </div>
 
         <div class="process-showcase">
@@ -145,12 +140,11 @@
                 <i class="scan-corner corner-c"></i><i class="scan-corner corner-d"></i>
               </div>
               <div class="process-target">Export</div>
-              <div class="process-beacon process-layer" aria-hidden="true">
-                <span></span><span></span><span></span>
-              </div>
+              <div class="process-pointer process-layer" aria-hidden="true"></div>
               <div class="reveal-label process-layer">
-                <small>SHOWME SAYS</small>
+                <small>SHOW ME · 单击 · 1 / 2</small>
                 <strong>就是这里</strong>
+                <b>下一步</b>
               </div>
             </div>
             <div class="process-status">
@@ -175,8 +169,8 @@
             <article class="story-step" data-process-step="2">
               <span class="step-index">03</span>
               <p class="step-tag">REVEAL</p>
-              <h3>屏幕短暂亮起来。</h3>
-              <p>圈、箭头和短标签一起出现。几秒后自动退出，控制权始终留在用户手里。</p>
+              <h3>屏幕等你确认。</h3>
+              <p>提示卡和对应的鼠标手势一起出现；你可以完成、关闭，或继续下一步，不会再自动消失。</p>
             </article>
           </div>
         </div>
@@ -199,14 +193,14 @@
           <article class="contract-card card-yellow reveal">
             <span class="card-number">02</span>
             <svg viewBox="0 0 64 64" aria-hidden="true"><path d="m13 13 15 41 7-16 16-7-38-18Zm23 25 14 14" /></svg>
-            <h3>矩形优先，指得更准</h3>
-            <p>按钮、菜单、输入框使用 <code>--rect</code>；松散区域才使用 <code>--x --y</code>。</p>
+            <h3>矩形定位，指针呈现</h3>
+            <p>按钮、菜单、输入框仍可用 <code>--rect</code> 精准定位，但屏幕上只显示提示卡和指针。</p>
           </article>
           <article class="contract-card card-blue reveal">
             <span class="card-number">03</span>
             <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" /><path d="M23 32h18M32 23v18" /></svg>
             <h3>只指路，不替你做决定</h3>
-            <p>指引结束后自动退出；不点击、不拖拽，也不会偷走鼠标控制权。</p>
+            <p>由用户点击完成或关闭；不点击、不拖拽，也不会偷走鼠标控制权。</p>
           </article>
         </div>
       </section>
@@ -215,7 +209,7 @@
         <div class="composer-copy reveal">
           <p class="section-kicker section-kicker-dark"><span>03</span> COMMAND COMPOSER</p>
           <h2 id="composer-title">把 “Show me”<br />翻译成一条命令。</h2>
-          <p>调整目标和值，复制后即可在本机显示屏幕信标。所有操作都留在你的电脑上。</p>
+          <p>调整目标和值，复制后即可在本机显示指引。默认保持显示，直到用户点击完成或关闭。</p>
           <div class="composer-stamp" aria-hidden="true">COPY<br />RUN<br />SEE</div>
         </div>
 
@@ -254,14 +248,26 @@
 
           <div class="field-grid">
             <label>
-              <span>样式</span>
-              <select id="beaconStyle">
-                <option value="spotlight">spotlight</option>
-                <option value="ring">ring</option>
-                <option value="outline">outline</option>
+              <span>用户动作</span>
+              <select id="guideAction">
+                <option value="point">查看位置</option>
+                <option value="click" selected>单击</option>
+                <option value="double-click">双击</option>
+                <option value="scroll">滚动</option>
+                <option value="drag">拖动</option>
+                <option value="type">输入</option>
+                <option value="hover">悬停</option>
               </select>
             </label>
-            <label><span>时长（秒）</span><input id="duration" value="2.6" inputmode="decimal" /></label>
+            <label class="hidden" data-action-fields>
+              <span>方向</span>
+              <select id="guideDirection">
+                <option value="down">向下</option>
+                <option value="up">向上</option>
+                <option value="right">向右</option>
+                <option value="left">向左</option>
+              </select>
+            </label>
           </div>
 
           <div class="command-output" aria-live="polite">
@@ -292,6 +298,7 @@
             <h3>代理调用</h3>
             <pre><code>./skills/show-me/scripts/showme \
   --rect 760,420,128,44 \
+  --action click \
   --message "就是这里"</code></pre>
           </article>
           <article class="install-card reveal">

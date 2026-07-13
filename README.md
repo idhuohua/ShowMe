@@ -1,6 +1,6 @@
 # ShowMe
 
-ShowMe is a lightweight macOS screen beacon for AI agents. When a user says "Show me", an agent can locate the target and call one local command to draw a short-lived ring, arrow, and label on screen.
+ShowMe is a lightweight macOS visual guide for AI agents. When a user says "Show me", an agent can locate the target and display a pointer with an instruction card. The guide stays visible until the user confirms it.
 
 ## Quick Start
 
@@ -18,15 +18,32 @@ Point at a screenshot coordinate:
 Highlight a UI control:
 
 ```bash
-./scripts/showme --rect 760,420,128,44 --message "Click this button"
+./scripts/showme --rect 760,420,128,44 --action click --message "Click this button"
+./scripts/showme --rect 80,326,120,20 --action double-click --message "Open this folder"
+./scripts/showme --x 92% --y 78% --action scroll --direction down --message "Scroll for more"
 ```
+
+Create a multi-step walkthrough:
+
+```bash
+./scripts/showme --steps '[
+  {"rect":"760,420,128,44","action":"click","message":"Click Share"},
+  {"x":"92%","y":"78%","action":"scroll","direction":"down","message":"Scroll for advanced options"}
+]'
+```
+
+The card shows **Next** between steps and **Done** on the final step. Its close button also lets the user end the guide at any time. `--duration` is available only as an optional safety timeout; without it, ShowMe never disappears on its own.
+
+Supported actions are `point`, `click`, `double-click`, `scroll`, `drag`, `type`, and `hover`. Scroll and drag steps also accept `--direction up|down|left|right`. ShowMe demonstrates these gestures but never performs them.
+
+The bundled skill also includes handoff presets for tools created through vibe coding: project orientation, verified local startup, deployment guidance, and a focused product feature tour.
 
 ## Agent Skill
 
 The reusable agent instructions live in `skills/show-me/SKILL.md`. Agents can call the wrapper inside that folder:
 
 ```bash
-./skills/show-me/scripts/showme --rect 760,420,128,44 --message "Click Share"
+./skills/show-me/scripts/showme --rect 760,420,128,44 --action click --message "Click Share"
 ```
 
 If the skill folder is copied into another tool, set `SHOWME_BIN` to this repository's runner:
@@ -47,4 +64,4 @@ The page explains the user mental model and generates ShowMe commands.
 
 ## Coordinate Model
 
-ShowMe defaults to top-left screenshot coordinates on the main display. Use `--rect` for buttons, fields, tabs, and menu items; use `--x --y` for loose visual areas; use `--cursor` to mark the current pointer.
+ShowMe defaults to top-left screenshot coordinates on the main display. Use `--rect` to identify the center and footprint of buttons, fields, tabs, and menu items; use `--x --y` for loose visual areas; use `--cursor` to guide at the current pointer position. Targets are represented by the pointer rather than rectangle or circle outlines.

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Show Me"
+  short_description: "用屏幕指针、常见手势和连续步骤完成操作指引与产品导览"
+  default_prompt: "Use $show-me to guide me through this interface step by step."

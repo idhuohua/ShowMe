@@ -131,32 +131,6 @@ p {
   transform: translateY(0);
 }
 
-.cursor-echo {
-  position: fixed;
-  top: 0;
-  left: 0;
-  z-index: 40;
-  display: none;
-  width: 34px;
-  height: 34px;
-  pointer-events: none;
-  border: 2px solid var(--cream-bright);
-  border-radius: 50%;
-  mix-blend-mode: difference;
-  will-change: transform;
-}
-
-.cursor-echo span {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 5px;
-  height: 5px;
-  background: var(--cream-bright);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
 .site-header {
   position: relative;
   z-index: var(--z-header);
@@ -640,7 +614,6 @@ main {
   font-weight: 900;
 }
 
-.hero-beacon,
 .screen-cursor {
   position: absolute;
   right: 111px;
@@ -649,30 +622,6 @@ main {
   width: 1px;
   height: 1px;
   pointer-events: none;
-}
-
-.hero-beacon-ring {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 86px;
-  height: 86px;
-  border: 5px solid var(--tomato);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-  will-change: transform, opacity;
-}
-
-.hero-beacon-ring.ring-b {
-  width: 116px;
-  height: 116px;
-  border-width: 3px;
-}
-
-.hero-beacon-ring.ring-c {
-  width: 148px;
-  height: 148px;
-  border: 2px dashed var(--ink);
 }
 
 .screen-cursor {
@@ -719,6 +668,22 @@ main {
 
 .beacon-callout strong {
   font-size: 0.96rem;
+}
+
+.beacon-callout button {
+  display: block;
+  margin: 12px 0 0 auto;
+  padding: 7px 16px;
+  color: var(--ink);
+  background: var(--yellow);
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  font: 800 0.76rem/1 var(--font-code);
+}
+
+.beacon-callout button:focus-visible {
+  outline: 3px solid var(--yellow);
+  outline-offset: 3px;
 }
 
 .burst {
@@ -1104,34 +1069,16 @@ main {
   transition: opacity 180ms ease;
 }
 
-.process-beacon {
+.process-pointer {
   top: 48%;
   left: 50%;
-  width: 1px;
-  height: 1px;
-}
-
-.process-beacon span {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 100px;
-  height: 100px;
-  border: 4px solid var(--tomato);
-  border-radius: 50%;
-  transform: translate(-50%, -50%);
-}
-
-.process-beacon span:nth-child(2) {
-  width: 152px;
-  height: 152px;
-  border-width: 3px;
-}
-
-.process-beacon span:nth-child(3) {
-  width: 205px;
-  height: 205px;
-  border: 2px dashed var(--yellow);
+  width: 38px;
+  height: 50px;
+  background: var(--cream-bright);
+  border: 3px solid var(--ink);
+  clip-path: polygon(0 0, 2% 92%, 31% 67%, 53% 100%, 76% 86%, 55% 56%, 100% 53%);
+  filter: drop-shadow(5px 5px 0 var(--tomato));
+  transform: translate(-5px, -5px);
 }
 
 .reveal-label {
@@ -1151,9 +1098,20 @@ main {
   font-size: 1.2rem;
 }
 
+.reveal-label b {
+  display: block;
+  width: fit-content;
+  margin: 12px 0 0 auto;
+  padding: 7px 13px;
+  color: var(--cream-bright);
+  background: var(--ink);
+  border-radius: 8px;
+  font: 800 0.68rem/1 var(--font-code);
+}
+
 .process-stage[data-step="0"] .ask-bubble,
 .process-stage[data-step="1"] .scan-layer,
-.process-stage[data-step="2"] .process-beacon,
+.process-stage[data-step="2"] .process-pointer,
 .process-stage[data-step="2"] .reveal-label {
   opacity: 1;
   transform: translateY(0) rotate(-2deg);
@@ -1163,8 +1121,8 @@ main {
   transform: translate(-50%, -50%);
 }
 
-.process-stage[data-step="2"] .process-beacon {
-  transform: none;
+.process-stage[data-step="2"] .process-pointer {
+  transform: translate(-5px, -5px);
 }
 
 .process-stage[data-step="2"] .reveal-label {
@@ -1485,6 +1443,10 @@ main {
   display: none;
 }
 
+.command-card label.hidden {
+  display: none;
+}
+
 input,
 select {
   width: 100%;
@@ -1680,12 +1642,6 @@ footer > a span {
 
 .reveal {
   will-change: transform, opacity;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .cursor-echo {
-    display: block;
-  }
 }
 
 @media (max-width: 1080px) {
@@ -1974,7 +1930,6 @@ footer > a span {
     bottom: 53px;
   }
 
-  .hero-beacon,
   .screen-cursor {
     right: 87px;
     bottom: 78px;
@@ -2038,11 +1993,6 @@ footer > a span {
   .scan-layer {
     width: 174px;
     height: 94px;
-  }
-
-  .process-beacon span:nth-child(3) {
-    width: 170px;
-    height: 170px;
   }
 
   .contract-section {
