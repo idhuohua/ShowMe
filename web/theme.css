@@ -1160,10 +1160,12 @@ body::before {
 }
 
 .contract-card h3 {
+  max-width: 6.2em;
   margin-top: 112px;
-  font-size: clamp(2rem, 2.7vw, 2.8rem);
+  font-size: clamp(1.85rem, 2.2vw, 2.35rem);
   font-weight: 400;
   letter-spacing: -0.01em;
+  text-wrap: pretty;
 }
 
 .contract-card p {
@@ -1184,6 +1186,36 @@ body::before {
   gap: clamp(64px, 7vw, 104px);
   padding-top: clamp(112px, 12vw, 168px);
   padding-bottom: clamp(112px, 12vw, 168px);
+}
+
+.case-section {
+  grid-template-columns: minmax(300px, 0.68fr) minmax(560px, 1.32fr);
+}
+
+.case-copy h2 span {
+  background-image: linear-gradient(var(--ink), var(--ink));
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: 100% 3px;
+  border-bottom: 0;
+}
+
+.case-prompt {
+  background: #fff;
+  border-width: 1.5px;
+  border-radius: 7px;
+  box-shadow: 7px 8px 0 var(--paper-deep);
+}
+
+.case-prompt::before {
+  background: #fff;
+  border-width: 1.5px;
+}
+
+.case-video-card {
+  background: var(--ink);
+  border-width: 1.5px;
+  box-shadow: 12px 14px 0 var(--paper-deep);
 }
 
 .section-kicker-dark > span {
@@ -1300,6 +1332,10 @@ select:focus {
   will-change: clip-path;
 }
 
+.install-grid.install-grid-github {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .install-card,
 .install-card-offset {
   min-width: 0;
@@ -1328,6 +1364,25 @@ select:focus {
   font-size: 2.3rem;
   font-weight: 400;
   letter-spacing: 0;
+}
+
+.install-card-github {
+  min-height: clamp(260px, 28vw, 360px);
+  padding: clamp(28px, 4vw, 52px);
+  border-left: 0;
+}
+
+.install-card-github:hover,
+.install-card-github:focus-visible {
+  color: #fff;
+  background: var(--ink);
+}
+
+.install-card-github:hover > span,
+.install-card-github:focus-visible > span,
+.install-card-github:hover .install-card-copy p,
+.install-card-github:focus-visible .install-card-copy p {
+  color: var(--paper-deep);
 }
 
 .install-card > * {
@@ -1401,6 +1456,11 @@ footer > a span {
   .contract-section,
   .composer-section {
     grid-template-columns: 1fr;
+  }
+
+  .case-video-card {
+    width: min(100%, 980px);
+    justify-self: center;
   }
 }
 
@@ -1708,6 +1768,26 @@ footer > a span {
   .command-card {
     border-radius: 9px;
     box-shadow: 7px 8px 0 var(--paper-deep);
+  }
+
+  .case-prompt {
+    margin-top: 32px;
+    padding: 20px;
+  }
+
+  .case-outcome {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .case-video-bar span:last-child {
+    display: none;
+  }
+
+  .case-video-card figcaption {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 0;
+    padding-block: 12px;
   }
 
   .footer-mark img {

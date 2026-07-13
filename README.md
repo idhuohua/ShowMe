@@ -1,74 +1,75 @@
-# ShowMe
+# 安装 ShowMe Skill
 
-ShowMe is a lightweight macOS visual guide for AI agents. When a user says "Show me", an agent can locate the target and display a pointer with an instruction card. The guide stays visible until the user confirms it.
+`show-me` 是一个面向 macOS 的 Codex skill。它让 Agent 在屏幕上显示点击、滚动、拖动、快捷键等操作指引，但不会替用户执行操作。
 
-The repository has two publishable parts: `skills/show-me` is the self-contained agent skill and macOS runtime, while `web` is the static landing page.
+## 环境要求
 
-## Quick Start
+- macOS 13 或更高版本
+- 已安装 Codex/Claude Code/OpenCode等可以使用skill的Agent
+- Swift 6；可通过 Xcode Command Line Tools 获得
 
-```bash
-./scripts/showme --build
-./scripts/showme --demo
-```
-
-The demo is a three-step interactive tour. Its primary action advances through **Next** states and changes to **Done** only on the final step.
-
-Point at a screenshot coordinate:
+检查 Swift：
 
 ```bash
-./scripts/showme --x 820 --y 440 --message "Look here"
+swift --version
 ```
 
-Highlight a UI control:
+如果命令不存在，请先运行：
 
 ```bash
-./scripts/showme --rect 760,420,128,44 --action click --message "Click this button"
-./scripts/showme --rect 80,326,120,20 --action double-click --message "Open this folder"
-./scripts/showme --x 92% --y 78% --action scroll --direction down --message "Scroll for more"
-./scripts/showme --rect 420,260,540,44 --action shortcut --shortcut "cmd+shift+p" --message "Open the command palette"
+xcode-select --install
 ```
 
-Create a multi-step walkthrough:
+## 让 Agent 安装（推荐）
+
+在 Agent 中发送下面这段话：
+
+```text
+请从 GitHub 仓库 idhuohua/ShowMe 的 skills/show-me 路径安装 show-me skill。安装完成后构建 runtime，并运行 --version 验证。
+```
+
+Agent 应使用以下仓库和路径：
+
+- 仓库：`idhuohua/ShowMe`
+- skill 路径：`skills/show-me`
+- 默认安装位置：`${CODEX_HOME:-$HOME/.codex}/skills/show-me`
+
+安装完成后，`show-me` 会在下一轮对话中可用。
+
+## 手动安装
+
+Codex 自带 `skill-installer` 时，可以直接运行：
 
 ```bash
-./scripts/showme --steps '[
-  {"rect":"760,420,128,44","action":"click","message":"Click Share"},
-  {"x":"92%","y":"78%","action":"scroll","direction":"down","message":"Scroll for advanced options"}
-]'
+python3 "${CODEX_HOME:-$HOME/.codex}/skills/.system/skill-installer/scripts/install-skill-from-github.py" \
+  --repo idhuohua/ShowMe \
+  --path skills/show-me
 ```
 
-The card shows **Next** between steps and **Done** on the final step. Its close button also lets the user end the guide at any time. `--duration` is available only as an optional safety timeout; without it, ShowMe never disappears on its own.
+如果目标目录已经存在，安装器会停止，不会覆盖现有 skill。
 
-Supported actions are `point`, `click`, `double-click`, `scroll`, `drag`, `type`, `shortcut`, and `hover`. Scroll and drag steps accept `--direction up|down|left|right`; shortcut steps require `--shortcut`, using either names such as `cmd+shift+p` or symbols such as `⌘⇧P`. ShowMe demonstrates these gestures but never performs them.
-
-The bundled skill also includes handoff presets for tools created through vibe coding: project orientation, verified local startup, deployment guidance, and a focused product feature tour.
-
-## Agent Skill
-
-The reusable agent instructions live in `skills/show-me/SKILL.md`. Agents can call the wrapper inside that folder:
+也可以克隆仓库后手动复制：
 
 ```bash
-./skills/show-me/scripts/showme --rect 760,420,128,44 --action click --message "Click Share"
+git clone --depth 1 https://github.com/idhuohua/ShowMe.git
+mkdir -p "${CODEX_HOME:-$HOME/.codex}/skills"
+cp -R ShowMe/skills/show-me "${CODEX_HOME:-$HOME/.codex}/skills/show-me"
 ```
 
-The skill folder is self-contained and includes its Swift runtime. You can copy `skills/show-me` into another tool and build it there:
+复制前请确认目标目录不存在，避免把新旧文件混在一起。
+
+## 构建并验证
+
+安装完成后运行：
 
 ```bash
-cd skills/show-me
-./scripts/showme --build
-./scripts/showme --demo
+SHOW_ME_HOME="${CODEX_HOME:-$HOME/.codex}/skills/show-me"
+"$SHOW_ME_HOME/scripts/showme" --build
+"$SHOW_ME_HOME/scripts/showme" --version
 ```
 
-## Design Demo
+成功时会输出类似：
 
-Open `web/index.html` in a browser, or serve the folder locally:
-
-```bash
-python3 -m http.server 4173 --directory web
+```text
+showme 0.5.0
 ```
-
-The page explains the user mental model and generates ShowMe commands.
-
-## Coordinate Model
-
-ShowMe defaults to top-left screenshot coordinates on the main display. Use `--rect` to identify the center and footprint of buttons, fields, tabs, and menu items; use `--x --y` for loose visual areas; use `--cursor` to guide at the current pointer position. Targets are represented by the pointer rather than rectangle or circle outlines.

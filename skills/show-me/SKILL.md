@@ -50,7 +50,7 @@ For a walkthrough, pass an ordered JSON array. Each step accepts `x`/`y`, `rect`
 ./scripts/showme --steps '[{"rect":"760,420,128,44","action":"click","message":"Open Share"},{"x":"92%","y":"78%","action":"scroll","direction":"down","message":"Scroll for advanced options"}]'
 ```
 
-ShowMe remains visible until the user clicks **Next**, **Done**, or close. Do not pass `--duration` unless the caller specifically needs a safety timeout.
+ShowMe remains visible until the user clicks **Next**, **Done**, or close. The user can select or copy the message and drag the card out of the way without moving the target. Do not pass `--duration` unless the caller specifically needs a safety timeout.
 
 The skill is self-contained. On first use, the wrapper builds the bundled Swift runtime; run `./scripts/showme --build` to build it explicitly.
 

@@ -775,7 +775,7 @@ func guidePromptRect(for step: GuideStep, in bounds: CGRect) -> CGRect {
         with: CGSize(width: maxWidth - 40, height: 240),
         options: [.usesLineFragmentOrigin, .usesFontLeading]
     )
-    let width = min(maxWidth, max(240, ceil(measured.width) + 40))
+    let width = min(maxWidth, max(300, ceil(measured.width) + 40))
     let height = max(132, ceil(measured.height) + 102)
     let point = step.target.point
     let spacing = min(max(step.target.radius, 28), 84) + 28
@@ -805,6 +805,9 @@ final class GuideOverlayView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.isOpaque = false
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("ShowMe 指引卡片")
+        setAccessibilityHelp("选择正文可以复制；拖动卡片空白区域可以移动位置")
     }
 
     required init?(coder: NSCoder) { nil }
@@ -813,6 +816,11 @@ final class GuideOverlayView: NSView {
         self.step = step
         self.promptRect = promptRect
         appearedAt = Date()
+        needsDisplay = true
+    }
+
+    func movePrompt(to promptRect: CGRect) {
+        self.promptRect = promptRect
         needsDisplay = true
     }
 
@@ -1098,6 +1106,80 @@ final class GuideButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+final class GuidePromptPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if let textView = firstResponder as? GuideMessageTextView,
+           textView.handleCopyShortcut(with: event) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+final class GuideMessageTextView: NSTextView {
+    private var previouslyActiveApplication: NSRunningApplication?
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override var needsPanelToBecomeKey: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        let currentApplication = NSRunningApplication.current
+        if let frontmostApplication = NSWorkspace.shared.frontmostApplication,
+           frontmostApplication.processIdentifier != currentApplication.processIdentifier {
+            previouslyActiveApplication = frontmostApplication
+        }
+        currentApplication.activate(options: [.activateIgnoringOtherApps])
+        window?.makeKeyAndOrderFront(nil)
+        window?.makeFirstResponder(self)
+        super.mouseDown(with: event)
+    }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if handleCopyShortcut(with: event) {
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
+    func handleCopyShortcut(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let isCopyShortcut = event.charactersIgnoringModifiers?.lowercased() == "c"
+            && modifiers.contains(.command)
+            && !modifiers.contains(.control)
+            && !modifiers.contains(.option)
+
+        guard isCopyShortcut else {
+            return false
+        }
+
+        let range = selectedRange()
+        let value = range.length > 0
+            ? (string as NSString).substring(with: range)
+            : string
+        guard !value.isEmpty else { return true }
+
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        pasteboard.setString(value, forType: .string)
+        restorePreviousApplication()
+        return true
+    }
+
+    private func restorePreviousApplication() {
+        guard let application = previouslyActiveApplication else { return }
+        previouslyActiveApplication = nil
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            guard !application.isTerminated else { return }
+            application.activate(options: [.activateIgnoringOtherApps])
+        }
+    }
+}
+
 final class GuidePromptView: NSView {
     private let step: GuideStep
     private let stepIndex: Int
@@ -1105,12 +1187,19 @@ final class GuidePromptView: NSView {
     private let onAdvance: () -> Void
     private let onClose: () -> Void
     private let primaryButton = GuideButton()
+    private let copyButton = GuideButton()
     private let closeButton = GuideButton()
+    private let messageTextView = GuideMessageTextView()
 
     private var isFinalStep: Bool { stepIndex + 1 == stepCount }
     private var primaryButtonWidth: CGFloat { stepCount > 1 ? 106 : 74 }
 
     override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
+    }
 
     init(frame: CGRect, step: GuideStep, stepIndex: Int, stepCount: Int, onAdvance: @escaping () -> Void, onClose: @escaping () -> Void) {
         self.step = step
@@ -1121,6 +1210,26 @@ final class GuidePromptView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.isOpaque = false
+
+        let messageParagraph = NSMutableParagraphStyle()
+        messageParagraph.lineBreakMode = .byWordWrapping
+        messageParagraph.lineSpacing = 3
+        messageTextView.string = step.message
+        messageTextView.font = guideMessageFont
+        messageTextView.textColor = GuidePalette.ink
+        messageTextView.defaultParagraphStyle = messageParagraph
+        messageTextView.drawsBackground = false
+        messageTextView.isEditable = false
+        messageTextView.isSelectable = true
+        messageTextView.isRichText = false
+        messageTextView.textContainerInset = .zero
+        messageTextView.textContainer?.lineFragmentPadding = 0
+        messageTextView.textContainer?.lineBreakMode = .byWordWrapping
+        messageTextView.textContainer?.widthTracksTextView = true
+        messageTextView.isHorizontallyResizable = false
+        messageTextView.isVerticallyResizable = false
+        messageTextView.setAccessibilityLabel("指引文本，可选择并复制")
+        addSubview(messageTextView)
 
         primaryButton.title = isFinalStep ? "完成" : "下一步  →"
         primaryButton.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
@@ -1137,6 +1246,15 @@ final class GuidePromptView: NSView {
             isFinalStep ? "完成并关闭指引" : "前往第 \(stepIndex + 2) 步，共 \(stepCount) 步"
         )
         addSubview(primaryButton)
+
+        copyButton.title = "复制"
+        copyButton.font = NSFont.systemFont(ofSize: 12, weight: .medium)
+        copyButton.contentTintColor = GuidePalette.graphite
+        copyButton.isBordered = false
+        copyButton.target = self
+        copyButton.action = #selector(copyMessage)
+        copyButton.setAccessibilityLabel("复制指引文本")
+        addSubview(copyButton)
 
         closeButton.title = "×"
         closeButton.font = NSFont.systemFont(ofSize: 20, weight: .regular)
@@ -1158,11 +1276,30 @@ final class GuidePromptView: NSView {
             width: primaryButtonWidth,
             height: 31
         )
+        messageTextView.frame = CGRect(
+            x: 20,
+            y: 43,
+            width: bounds.width - 40,
+            height: bounds.height - 96
+        )
+        copyButton.frame = CGRect(x: bounds.width - 94, y: 10, width: 48, height: 26)
         closeButton.frame = CGRect(x: bounds.width - 40, y: 9, width: 28, height: 28)
     }
 
     @objc private func advance() { onAdvance() }
     @objc private func closeGuide() { onClose() }
+    @objc private func copyMessage() {
+        let pasteboard = NSPasteboard.general
+        pasteboard.clearContents()
+        let copied = pasteboard.setString(step.message, forType: .string)
+        copyButton.title = copied ? "已复制" : "失败"
+        copyButton.setAccessibilityLabel(copied ? "指引文本已复制" : "复制指引文本失败")
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            self?.copyButton.title = "复制"
+            self?.copyButton.setAccessibilityLabel("复制指引文本")
+        }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
@@ -1182,23 +1319,10 @@ final class GuidePromptView: NSView {
         let caption = stepCount > 1
             ? "SHOW ME  ·  \(actionLabel)  ·  \(stepIndex + 1) / \(stepCount)"
             : "SHOW ME  ·  \(actionLabel)"
-        (caption as NSString).draw(in: CGRect(x: 20, y: 18, width: bounds.width - 62, height: 16), withAttributes: [
+        (caption as NSString).draw(in: CGRect(x: 20, y: 18, width: bounds.width - 118, height: 16), withAttributes: [
             .font: guideCaptionFont,
             .foregroundColor: GuidePalette.graphite
         ])
-
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byWordWrapping
-        paragraph.lineSpacing = 3
-        (step.message as NSString).draw(
-            with: CGRect(x: 20, y: 43, width: bounds.width - 40, height: bounds.height - 96),
-            options: [.usesLineFragmentOrigin, .usesFontLeading],
-            attributes: [
-                .font: guideMessageFont,
-                .foregroundColor: GuidePalette.ink,
-                .paragraphStyle: paragraph
-            ]
-        )
 
         if stepCount > 1 {
             let progress = String(format: "STEP %02d / %02d", stepIndex + 1, stepCount)
@@ -1216,7 +1340,7 @@ final class GuidePromptView: NSView {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let config: OverlayConfig
     private let startedAt = Date()
     private var currentStepIndex = 0
@@ -1276,9 +1400,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             width: promptRect.width,
             height: promptRect.height
         )
-        let panel = NSPanel(
+        let panel = GuidePromptPanel(
             contentRect: globalPromptRect,
-            styleMask: [.borderless, .nonactivatingPanel],
+            styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
@@ -1290,6 +1414,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .transient]
         panel.becomesKeyOnlyIfNeeded = true
         panel.hidesOnDeactivate = false
+        panel.isMovable = true
+        panel.isMovableByWindowBackground = false
+        panel.delegate = self
 
         let promptView = GuidePromptView(
             frame: CGRect(origin: .zero, size: promptRect.size),
@@ -1300,8 +1427,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onClose: { [weak self] in self?.finish() }
         )
         panel.contentView = promptView
-        panel.orderFrontRegardless()
         promptWindow = panel
+        panel.orderFrontRegardless()
+    }
+
+    func windowDidMove(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow, window === promptWindow else { return }
+        let screenFrame = config.display.frame
+        let frame = window.frame
+        let localPromptRect = CGRect(
+            x: frame.minX - screenFrame.minX,
+            y: screenFrame.maxY - frame.maxY,
+            width: frame.width,
+            height: frame.height
+        )
+        overlayView?.movePrompt(to: localPromptRect)
     }
 
     private func advance() {
@@ -1382,7 +1522,7 @@ do {
     }
 
     if options.version {
-        print("showme 0.4.0")
+        print("showme 0.5.0")
         exit(0)
     }
 

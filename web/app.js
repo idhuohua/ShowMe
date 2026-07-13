@@ -1,17 +1,9 @@
 (() => {
-  const mode = document.querySelector("#targetMode");
-  const action = document.querySelector("#guideAction");
-  const commandText = document.querySelector("#commandText");
-  const copyButton = document.querySelector("#copyCommand");
-  const copyButtonLabel = copyButton?.querySelector("span");
-  const fields = document.querySelectorAll("[data-fields]");
-  const directionFields = document.querySelectorAll("[data-action-fields]");
-  const shortcutFields = document.querySelectorAll("[data-shortcut-fields]");
-  const inputs = document.querySelectorAll(".command-card input, .command-card select");
   const pageBackdrop = document.querySelector(".page-backdrop");
   const themedSections = [...document.querySelectorAll("[data-page-theme]")];
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
   const navigationLinks = [...document.querySelectorAll('.site-header a[href^="#"]')];
+  const caseVideo = document.querySelector("#caseVideo");
 
   const rootStyles = getComputedStyle(document.documentElement);
   const pageThemeColors = {
@@ -44,9 +36,7 @@
     const sectionId = section?.id;
 
     navigationLinks.forEach((link) => {
-      const active =
-        link.getAttribute("href") === `#${sectionId}` ||
-        (sectionId === "composer" && link.classList.contains("nav-cta"));
+      const active = link.getAttribute("href") === `#${sectionId}`;
       link.classList.toggle("is-active", active);
       if (active) {
         link.setAttribute("aria-current", "location");
@@ -58,121 +48,19 @@
 
   setPageTheme("red", false);
 
-  function shellQuote(value) {
-    return `"${String(value).replaceAll("\\", "\\\\").replaceAll('"', '\\"')}"`;
-  }
-
-  function rectValue() {
-    const x = document.querySelector("#rectX").value.trim() || "760";
-    const y = document.querySelector("#rectY").value.trim() || "420";
-    const width = document.querySelector("#rectW").value.trim() || "128";
-    const height = document.querySelector("#rectH").value.trim() || "44";
-    return `${x},${y},${width},${height}`;
-  }
-
-  function updateVisibleFields() {
-    let layoutChanged = false;
-
-    fields.forEach((group) => {
-      const shouldHide = group.dataset.fields !== mode.value;
-      layoutChanged ||= group.classList.contains("hidden") !== shouldHide;
-      group.classList.toggle("hidden", shouldHide);
-    });
-    const needsDirection = action.value === "scroll" || action.value === "drag";
-    directionFields.forEach((field) => {
-      const shouldHide = !needsDirection;
-      layoutChanged ||= field.classList.contains("hidden") !== shouldHide;
-      field.classList.toggle("hidden", shouldHide);
-    });
-    const needsShortcut = action.value === "shortcut";
-    shortcutFields.forEach((field) => {
-      const shouldHide = !needsShortcut;
-      layoutChanged ||= field.classList.contains("hidden") !== shouldHide;
-      field.classList.toggle("hidden", shouldHide);
-    });
-
-    if (layoutChanged) {
-      window.requestAnimationFrame(() => window.ScrollTrigger?.refresh());
-    }
-  }
-
-  function buildCommand() {
-    const message = document.querySelector("#message").value.trim() || "看这里";
-    const parts = ["./scripts/showme"];
-
-    if (mode.value === "rect") {
-      parts.push("--rect", rectValue());
-    }
-
-    if (mode.value === "point") {
-      const x = document.querySelector("#pointX").value.trim() || "62%";
-      const y = document.querySelector("#pointY").value.trim() || "38%";
-      parts.push("--x", x, "--y", y);
-    }
-
-    if (mode.value === "cursor") {
-      parts.push("--cursor");
-    }
-
-    if (mode.value === "demo") {
-      parts.push("--demo");
-    }
-
-    parts.push("--action", action.value);
-    if (action.value === "scroll" || action.value === "drag") {
-      parts.push("--direction", document.querySelector("#guideDirection").value);
-    }
-    if (action.value === "shortcut") {
-      const shortcut = document.querySelector("#guideShortcut").value.trim() || "cmd+shift+p";
-      parts.push("--shortcut", shellQuote(shortcut));
-    }
-    parts.push("--message", shellQuote(message));
-    commandText.textContent = parts.join(" ");
-  }
-
-  function setCopyFeedback(label) {
-    if (!copyButtonLabel) return;
-    copyButtonLabel.textContent = label;
-    window.setTimeout(() => {
-      copyButtonLabel.textContent = "复制命令";
-    }, 1500);
-  }
-
-  async function copyCommand() {
-    const text = commandText.textContent;
-
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopyFeedback("已复制");
+  const reducedMotionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const syncCaseVideoMotion = () => {
+    if (!caseVideo) return;
+    if (reducedMotionPreference.matches) {
+      caseVideo.pause();
+      caseVideo.removeAttribute("autoplay");
       return;
-    } catch {
-      const textarea = document.createElement("textarea");
-      textarea.value = text;
-      textarea.setAttribute("readonly", "");
-      textarea.style.position = "fixed";
-      textarea.style.opacity = "0";
-      document.body.appendChild(textarea);
-      textarea.select();
-      const copied = document.execCommand("copy");
-      textarea.remove();
-      setCopyFeedback(copied ? "已复制" : "请手动复制");
     }
-  }
-
-  inputs.forEach((input) => {
-    input.addEventListener("input", () => {
-      updateVisibleFields();
-      buildCommand();
-    });
-    input.addEventListener("change", () => {
-      updateVisibleFields();
-      buildCommand();
-    });
-  });
-
-  copyButton?.addEventListener("click", copyCommand);
-  updateVisibleFields();
-  buildCommand();
+    caseVideo.setAttribute("autoplay", "");
+    caseVideo.play().catch(() => {});
+  };
+  reducedMotionPreference.addEventListener?.("change", syncCaseVideoMotion);
+  syncCaseVideoMotion();
 
   const processStage = document.querySelector(".process-stage");
   const processSteps = [...document.querySelectorAll("[data-process-step]")];
@@ -592,38 +480,38 @@
           }
         });
 
-        const composerTimeline = gsap.timeline({
+        const caseTimeline = gsap.timeline({
           defaults: { ease: "none" },
           scrollTrigger: {
-            trigger: ".composer-section",
+            trigger: ".case-section",
             start: "top 88%",
             end: "center 52%",
             scrub: 0.8
           }
         });
 
-        composerTimeline
+        caseTimeline
           .fromTo(
-            ".command-card",
+            ".case-video-card",
             {
               y: desktop ? 112 : 72,
-              rotation: desktop ? 1.8 : 0,
-              clipPath: "inset(0 0 22% 0)",
+              rotation: desktop ? 0.8 : 0,
+              clipPath: "inset(0 0 16% 0)",
               autoAlpha: 0.36
             },
             { y: 0, rotation: 0, clipPath: "inset(0 0 0% 0)", autoAlpha: 1, duration: 0.68 },
             0
           )
           .fromTo(
-            ".command-card-top, .command-card label",
+            ".case-prompt, .case-outcome",
             { y: 16, autoAlpha: 0 },
-            { y: 0, autoAlpha: 1, stagger: 0.025, duration: 0.3 },
+            { y: 0, autoAlpha: 1, stagger: 0.08, duration: 0.34 },
             0.24
           )
           .fromTo(
-            ".command-output",
+            ".case-video-bar, .case-video-card figcaption",
             { y: 20, autoAlpha: 0 },
-            { y: 0, autoAlpha: 1, duration: 0.28 },
+            { y: 0, autoAlpha: 1, stagger: 0.06, duration: 0.28 },
             0.52
           );
 
