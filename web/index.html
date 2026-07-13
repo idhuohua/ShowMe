@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ShowMe — AI 的屏幕指路层</title>
+    <meta
+      name="description"
+      content="ShowMe 是一个轻量的 macOS 屏幕信标。AI 用一条本地命令在屏幕上画圈、箭头和提示，把“这里”真的指给你看。"
+    />
+    <meta name="theme-color" content="#ef4934" />
+    <link rel="icon" href="./assets/showme-mark.svg" />
+    <script>document.documentElement.classList.add("js");</script>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">跳到主要内容</a>
+    <div class="page-backdrop" aria-hidden="true"></div>
+    <div class="cursor-echo" aria-hidden="true"><span></span></div>
+
+    <header class="site-header">
+      <a class="brand" href="#top" aria-label="ShowMe 首页">
+        <img src="./assets/showme-mark.svg" alt="" width="48" height="48" />
+        <span class="brand-name">SHOW<span>/</span>ME</span>
+      </a>
+
+      <nav aria-label="主要导航">
+        <a href="#how"><span>01</span> 怎么工作</a>
+        <a href="#contract"><span>02</span> Agent 合约</a>
+        <a href="#install"><span>03</span> 接入</a>
+      </nav>
+
+      <a class="nav-cta" href="#composer">
+        生成命令
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M4 10h11M11 5l5 5-5 5" />
+        </svg>
+      </a>
+    </header>
+
+    <main id="main-content">
+      <section id="top" class="hero" data-page-theme="red" aria-labelledby="hero-title">
+        <div class="hero-orbit hero-orbit-one" aria-hidden="true">LOOK HERE</div>
+        <div class="hero-orbit hero-orbit-two" aria-hidden="true">LOCAL TOOL</div>
+
+        <div class="hero-copy">
+          <p class="sticker hero-eyebrow">MACOS SCREEN BEACON / 不接管，只指路</p>
+          <h1 id="hero-title">
+            <span class="hero-line">AI 不再说</span>
+            <span class="hero-line hero-line-outline">“在那边”</span>
+            <span class="hero-line hero-line-small"><em>它直接</em> 指给你看。</span>
+          </h1>
+          <div class="hero-bottom">
+            <p class="hero-lede">
+              你只要说一句 “Show me”。AI 找到目标后调用一条本地命令，屏幕上立刻出现圈、箭头和一句人话提示。
+            </p>
+            <div class="hero-actions">
+              <a class="button button-ink" href="#composer">
+                生成一条指引命令
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11M11 5l5 5-5 5" /></svg>
+              </a>
+              <a class="text-link" href="#how">看看它怎么工作 <span aria-hidden="true">↓</span></a>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-stage-wrap">
+          <div class="burst burst-left" aria-hidden="true">POINT</div>
+          <div class="burst burst-right" aria-hidden="true">DON'T CLICK</div>
+
+          <div class="hero-stage" aria-label="ShowMe 屏幕指引演示">
+            <div class="stage-topbar">
+              <div class="traffic-lights" aria-hidden="true"><span></span><span></span><span></span></div>
+              <p>Settings.app</p>
+              <span class="live-pill"><i></i> BEACON READY</span>
+            </div>
+
+            <div class="mock-desktop">
+              <aside class="mock-sidebar" aria-hidden="true">
+                <span class="mock-sidebar-logo"></span>
+                <span></span><span class="active"></span><span></span><span></span>
+              </aside>
+              <div class="mock-content" aria-hidden="true">
+                <div class="mock-heading"><span></span><i></i></div>
+                <div class="mock-card mock-card-wide"><span></span><i></i><b></b></div>
+                <div class="mock-card-row">
+                  <div class="mock-card"><span></span><i></i></div>
+                  <div class="mock-card"><span></span><i></i></div>
+                </div>
+              </div>
+
+              <button class="mock-export" type="button" tabindex="-1">Export</button>
+              <div class="screen-cursor" aria-hidden="true"></div>
+              <div class="hero-beacon" aria-hidden="true">
+                <span class="hero-beacon-ring ring-a"></span>
+                <span class="hero-beacon-ring ring-b"></span>
+                <span class="hero-beacon-ring ring-c"></span>
+              </div>
+              <div class="beacon-callout">
+                <span>SHOWME FOUND IT</span>
+                <strong>就是这个导出按钮</strong>
+              </div>
+            </div>
+          </div>
+
+          <button class="replay-button" id="replayBeacon" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5M19 12a7 7 0 1 1-2-5" /></svg>
+            <span>重放指引</span>
+          </button>
+        </div>
+
+        <div class="hero-marquee" aria-hidden="true">
+          <div class="marquee-track">
+            <span>THE AI POINTS</span><i></i><span>THE HUMAN DECIDES</span><i></i>
+            <span>THE AI POINTS</span><i></i><span>THE HUMAN DECIDES</span><i></i>
+          </div>
+        </div>
+      </section>
+
+      <section id="how" class="process-section" data-page-theme="yellow" aria-labelledby="process-title">
+        <div class="section-kicker reveal"><span>01</span> HOW IT WORKS</div>
+        <div class="process-heading reveal">
+          <h2 id="process-title">一句话进去，<br /><span>一个明确位置</span>出来。</h2>
+          <p>没有远程控制，没有接管鼠标。只有一次短暂、清楚、看得懂的视觉指引。</p>
+        </div>
+
+        <div class="process-showcase">
+          <div class="process-stage" data-step="0">
+            <div class="process-stage-header">
+              <span>SHOWME / LIVE PREVIEW</span>
+              <span class="coordinate-readout">x 760 · y 420</span>
+            </div>
+            <div class="process-canvas">
+              <div class="process-grid" aria-hidden="true"></div>
+              <div class="process-window" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <div class="ask-bubble process-layer">
+                <small>YOU ASK</small>
+                <strong>“Show me the Export button.”</strong>
+              </div>
+              <div class="scan-layer process-layer" aria-hidden="true">
+                <span class="scan-line"></span>
+                <i class="scan-corner corner-a"></i><i class="scan-corner corner-b"></i>
+                <i class="scan-corner corner-c"></i><i class="scan-corner corner-d"></i>
+              </div>
+              <div class="process-target">Export</div>
+              <div class="process-beacon process-layer" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <div class="reveal-label process-layer">
+                <small>SHOWME SAYS</small>
+                <strong>就是这里</strong>
+              </div>
+            </div>
+            <div class="process-status">
+              <span class="status-dot"></span>
+              <p><b>Human in control.</b> ShowMe points. It never clicks.</p>
+            </div>
+          </div>
+
+          <div class="story-steps">
+            <article class="story-step active" data-process-step="0">
+              <span class="step-index">01</span>
+              <p class="step-tag">ASK</p>
+              <h3>用户只说需求。</h3>
+              <p>“把导出按钮指给我看。” 不用描述坐标，不用读五步路径，也不用学新交互。</p>
+            </article>
+            <article class="story-step" data-process-step="1">
+              <span class="step-index">02</span>
+              <p class="step-tag">LOCATE</p>
+              <h3>AI 确认目标。</h3>
+              <p>代理通过截图、DOM 或可访问性树定位控件；按钮、菜单和输入框优先传矩形。</p>
+            </article>
+            <article class="story-step" data-process-step="2">
+              <span class="step-index">03</span>
+              <p class="step-tag">REVEAL</p>
+              <h3>屏幕短暂亮起来。</h3>
+              <p>圈、箭头和短标签一起出现。几秒后自动退出，控制权始终留在用户手里。</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section id="contract" class="contract-section" data-page-theme="blue" aria-labelledby="contract-title">
+        <div class="contract-title-block reveal">
+          <p class="section-kicker"><span>02</span> AGENT CONTRACT</p>
+          <h2 id="contract-title">边界小一点，<br />信任多一点。</h2>
+          <p>代理负责找对位置，ShowMe 负责把位置变成一眼能懂的提示。没有常驻服务，也没有复杂 SDK。</p>
+        </div>
+
+        <div class="contract-cards">
+          <article class="contract-card card-red reveal">
+            <span class="card-number">01</span>
+            <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 12h44v36H10zM18 21h28M18 29h20M18 37h12" /></svg>
+            <h3>截图坐标，开箱即用</h3>
+            <p>默认使用屏幕左上角原点，符合大多数视觉代理的坐标习惯。</p>
+          </article>
+          <article class="contract-card card-yellow reveal">
+            <span class="card-number">02</span>
+            <svg viewBox="0 0 64 64" aria-hidden="true"><path d="m13 13 15 41 7-16 16-7-38-18Zm23 25 14 14" /></svg>
+            <h3>矩形优先，指得更准</h3>
+            <p>按钮、菜单、输入框使用 <code>--rect</code>；松散区域才使用 <code>--x --y</code>。</p>
+          </article>
+          <article class="contract-card card-blue reveal">
+            <span class="card-number">03</span>
+            <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="22" /><path d="M23 32h18M32 23v18" /></svg>
+            <h3>只指路，不替你做决定</h3>
+            <p>指引结束后自动退出；不点击、不拖拽，也不会偷走鼠标控制权。</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="composer" class="composer-section" data-page-theme="yellow" aria-labelledby="composer-title">
+        <div class="composer-copy reveal">
+          <p class="section-kicker section-kicker-dark"><span>03</span> COMMAND COMPOSER</p>
+          <h2 id="composer-title">把 “Show me”<br />翻译成一条命令。</h2>
+          <p>调整目标和值，复制后即可在本机显示屏幕信标。所有操作都留在你的电脑上。</p>
+          <div class="composer-stamp" aria-hidden="true">COPY<br />RUN<br />SEE</div>
+        </div>
+
+        <form class="command-card reveal" aria-label="ShowMe 命令生成器">
+          <div class="command-card-top">
+            <span>LIVE COMMAND</span>
+            <span class="terminal-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+          </div>
+
+          <label class="field-wide">
+            <span>目标类型</span>
+            <select id="targetMode">
+              <option value="rect">矩形：按钮、菜单、输入框</option>
+              <option value="point">点位：图标或松散区域</option>
+              <option value="cursor">当前鼠标位置</option>
+              <option value="demo">演示位置</option>
+            </select>
+          </label>
+
+          <div class="field-grid field-grid-four" data-fields="rect">
+            <label><span>x</span><input id="rectX" value="760" inputmode="numeric" /></label>
+            <label><span>y</span><input id="rectY" value="420" inputmode="numeric" /></label>
+            <label><span>width</span><input id="rectW" value="128" inputmode="numeric" /></label>
+            <label><span>height</span><input id="rectH" value="44" inputmode="numeric" /></label>
+          </div>
+
+          <div class="field-grid hidden" data-fields="point">
+            <label><span>x</span><input id="pointX" value="62%" /></label>
+            <label><span>y</span><input id="pointY" value="38%" /></label>
+          </div>
+
+          <label class="field-wide">
+            <span>提示文字</span>
+            <input id="message" value="就是这个导出按钮" />
+          </label>
+
+          <div class="field-grid">
+            <label>
+              <span>样式</span>
+              <select id="beaconStyle">
+                <option value="spotlight">spotlight</option>
+                <option value="ring">ring</option>
+                <option value="outline">outline</option>
+              </select>
+            </label>
+            <label><span>时长（秒）</span><input id="duration" value="2.6" inputmode="decimal" /></label>
+          </div>
+
+          <div class="command-output" aria-live="polite">
+            <code id="commandText"></code>
+            <button class="button button-yellow" id="copyCommand" type="button">
+              <span>复制命令</span>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6 6h10v10H6zM4 13H3V3h10v1" /></svg>
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <section id="install" class="install-section" data-page-theme="blue" aria-labelledby="install-title">
+        <div class="install-heading reveal">
+          <p class="section-kicker"><span>04</span> LIGHTWEIGHT SETUP</p>
+          <h2 id="install-title">一个 CLI。<br />一个 skill。<br /><span>就这么多。</span></h2>
+        </div>
+
+        <div class="install-grid">
+          <article class="install-card reveal">
+            <span>01 / BUILD</span>
+            <h3>本地运行</h3>
+            <pre><code>./scripts/showme --build
+./scripts/showme --demo</code></pre>
+          </article>
+          <article class="install-card install-card-offset reveal">
+            <span>02 / POINT</span>
+            <h3>代理调用</h3>
+            <pre><code>./skills/show-me/scripts/showme \
+  --rect 760,420,128,44 \
+  --message "就是这里"</code></pre>
+          </article>
+          <article class="install-card reveal">
+            <span>03 / MOVE</span>
+            <h3>迁移到其他工具</h3>
+            <pre><code>SHOWME_BIN=/absolute/path/showme \
+  ./scripts/showme --x 62% --y 38%</code></pre>
+          </article>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="footer-mark">
+        <img src="./assets/showme-mark.svg" alt="" width="68" height="68" />
+        <span>SHOW<span>/</span>ME</span>
+      </div>
+      <p>The AI points. The human decides.</p>
+      <a href="#top">回到顶部 <span aria-hidden="true">↑</span></a>
+    </footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/ScrollTrigger.min.js"></script>
+    <script src="./app.js"></script>
+  </body>
+</html>
