@@ -142,6 +142,7 @@ func usage() -> String {
       --origin <name>      top-left or bottom-left. Default: top-left.
       --screen <value>     main or a zero-based screen index. Default: main.
       --cursor             Place the guide at the current cursor location.
+      --demo               Show the three-step interactive product tour.
       --json <json>        Read a target or a steps array from a JSON object.
       --dry-run            Resolve arguments and print the target without drawing.
       --help               Show this help.
@@ -543,6 +544,55 @@ func resolveTarget(options: Options, display: DisplayInfo) throws -> Target {
 }
 
 func resolveGuideSteps(options: Options, display: DisplayInfo) throws -> [GuideStep] {
+    if options.steps.isEmpty, options.demo {
+        let screenSize = display.frame.size
+        let controlRect = CGRect(
+            x: screenSize.width * 0.58,
+            y: screenSize.height * 0.36,
+            width: 148,
+            height: 48
+        )
+        let finalRect = CGRect(
+            x: screenSize.width * 0.32,
+            y: screenSize.height * 0.62,
+            width: 164,
+            height: 48
+        )
+
+        return [
+            GuideStep(
+                target: Target(
+                    point: CGPoint(x: controlRect.midX, y: controlRect.midY),
+                    rect: controlRect,
+                    radius: max(options.radius, 86)
+                ),
+                message: options.message ?? "AI 找到目标后，会把操作直接指给你看。",
+                action: .click,
+                direction: .down
+            ),
+            GuideStep(
+                target: Target(
+                    point: CGPoint(x: screenSize.width * 0.78, y: screenSize.height * 0.66),
+                    rect: nil,
+                    radius: options.radius
+                ),
+                message: "需要滚动时，手势和方向也会一起演示。",
+                action: .scroll,
+                direction: .down
+            ),
+            GuideStep(
+                target: Target(
+                    point: CGPoint(x: finalRect.midX, y: finalRect.midY),
+                    rect: finalRect,
+                    radius: max(options.radius, 94)
+                ),
+                message: "每一步都由你确认，ShowMe 不会替你操作。",
+                action: .point,
+                direction: .down
+            )
+        ]
+    }
+
     if options.steps.isEmpty {
         return [GuideStep(
             target: try resolveTarget(options: options, display: display),
@@ -578,6 +628,14 @@ func color(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat = 1) -> N
     NSColor(calibratedRed: red / 255, green: green / 255, blue: blue / 255, alpha: alpha)
 }
 
+private enum GuidePalette {
+    static let paper = color(red: 250, green: 250, blue: 247)
+    static let paperDeep = color(red: 239, green: 239, blue: 233)
+    static let white = color(red: 255, green: 255, blue: 255)
+    static let ink = color(red: 17, green: 17, blue: 15)
+    static let graphite = color(red: 96, green: 96, blue: 90)
+}
+
 func guideActionLabel(for action: GuideAction, direction: GuideDirection) -> String {
     let directionName: String = switch direction {
     case .up: "向上"
@@ -598,7 +656,7 @@ func guideActionLabel(for action: GuideAction, direction: GuideDirection) -> Str
 }
 
 private let guideMessageFont = NSFont(name: "Avenir Next Demi Bold", size: 17) ?? NSFont.systemFont(ofSize: 17, weight: .semibold)
-private let guideCaptionFont = NSFont(name: "DIN Alternate Bold", size: 12) ?? NSFont.systemFont(ofSize: 12, weight: .bold)
+private let guideCaptionFont = NSFont.monospacedSystemFont(ofSize: 11, weight: .semibold)
 
 @MainActor
 func guidePromptRect(for step: GuideStep, in bounds: CGRect) -> CGRect {
@@ -709,10 +767,10 @@ final class GuideOverlayView: NSView {
         let direction: CGFloat = point.x < rect.midX ? -1 : 1
 
         context.saveGState()
-        context.setStrokeColor(color(red: 255, green: 252, blue: 240, alpha: 0.78 * opacity).cgColor)
-        context.setLineWidth(2)
+        context.setStrokeColor(GuidePalette.graphite.withAlphaComponent(0.68 * opacity).cgColor)
+        context.setLineWidth(1.5)
         context.setLineCap(.round)
-        context.setLineDash(phase: 0, lengths: [5, 6])
+        context.setLineDash(phase: 0, lengths: [4, 5])
         context.move(to: start)
         context.addCurve(
             to: point,
@@ -736,16 +794,16 @@ final class GuideOverlayView: NSView {
 
         context.saveGState()
         context.setShadow(
-            offset: CGSize(width: 5, height: 5),
+            offset: CGSize(width: 3, height: 3),
             blur: 0,
-            color: color(red: 239, green: 73, blue: 52, alpha: 0.94 * opacity).cgColor
+            color: GuidePalette.graphite.withAlphaComponent(0.24 * opacity).cgColor
         )
-        color(red: 255, green: 252, blue: 240, alpha: opacity).setFill()
+        GuidePalette.white.withAlphaComponent(opacity).setFill()
         cursor.fill()
         context.restoreGState()
 
-        color(red: 5, green: 5, blue: 6, alpha: opacity).setStroke()
-        cursor.lineWidth = 2.5
+        GuidePalette.ink.withAlphaComponent(opacity).setStroke()
+        cursor.lineWidth = 2
         cursor.lineJoinStyle = .round
         cursor.stroke()
     }
@@ -763,8 +821,8 @@ final class GuideOverlayView: NSView {
         let feedbackOpacity: CGFloat = isActive ? opacity : opacity * 0.22
 
         context.saveGState()
-        context.setStrokeColor(color(red: 251, green: 255, blue: 114, alpha: feedbackOpacity).cgColor)
-        context.setLineWidth(3)
+        context.setStrokeColor(GuidePalette.ink.withAlphaComponent(feedbackOpacity).cgColor)
+        context.setLineWidth(2)
         context.setLineCap(.round)
         for angle in [-2.9, -2.25, -1.55] as [CGFloat] {
             context.move(to: CGPoint(x: point.x + cos(angle) * 9, y: point.y + sin(angle) * 9))
@@ -783,12 +841,12 @@ final class GuideOverlayView: NSView {
         let mouse = NSBezierPath(roundedRect: mouseRect, xRadius: 20, yRadius: 20)
 
         context.saveGState()
-        context.setShadow(offset: CGSize(width: 5, height: 5), blur: 0, color: color(red: 239, green: 73, blue: 52, alpha: 0.94 * opacity).cgColor)
-        color(red: 255, green: 252, blue: 240, alpha: opacity).setFill()
+        context.setShadow(offset: CGSize(width: 3, height: 3), blur: 0, color: GuidePalette.graphite.withAlphaComponent(0.24 * opacity).cgColor)
+        GuidePalette.white.withAlphaComponent(opacity).setFill()
         mouse.fill()
         context.restoreGState()
-        color(red: 5, green: 5, blue: 6, alpha: opacity).setStroke()
-        mouse.lineWidth = 2.5
+        GuidePalette.ink.withAlphaComponent(opacity).setStroke()
+        mouse.lineWidth = 2
         mouse.stroke()
 
         let wheelTravel = reduceMotion ? 0 : CGFloat(sin(elapsed * 4.2)) * 4
@@ -802,7 +860,7 @@ final class GuideOverlayView: NSView {
         }
         wheel.lineWidth = 3
         wheel.lineCapStyle = .round
-        color(red: 5, green: 5, blue: 6, alpha: opacity).setStroke()
+        GuidePalette.ink.withAlphaComponent(opacity).setStroke()
         wheel.stroke()
 
         drawDirectionArrow(from: point, direction: direction, length: 34, sideOffset: 34, context: context, opacity: opacity)
@@ -817,8 +875,8 @@ final class GuideOverlayView: NSView {
         let headLength: CGFloat = 8
 
         context.saveGState()
-        context.setStrokeColor(color(red: 66, green: 223, blue: 255, alpha: opacity).cgColor)
-        context.setLineWidth(3)
+        context.setStrokeColor(GuidePalette.ink.withAlphaComponent(opacity).cgColor)
+        context.setLineWidth(2)
         context.setLineCap(.round)
         context.move(to: start)
         context.addLine(to: end)
@@ -840,15 +898,15 @@ final class GuideOverlayView: NSView {
         let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .bold)
         let attributes: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: color(red: 5, green: 5, blue: 6, alpha: opacity)
+            .foregroundColor: GuidePalette.ink.withAlphaComponent(opacity)
         ]
         let size = (label as NSString).size(withAttributes: attributes)
         let rect = CGRect(x: point.x + 37, y: point.y - 18, width: size.width + 16, height: 24)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
-        color(red: 251, green: 255, blue: 114, alpha: opacity).setFill()
+        let path = NSBezierPath(roundedRect: rect, xRadius: 4, yRadius: 4)
+        GuidePalette.paper.withAlphaComponent(opacity).setFill()
         path.fill()
-        color(red: 5, green: 5, blue: 6, alpha: opacity).setStroke()
-        path.lineWidth = 2
+        GuidePalette.ink.withAlphaComponent(opacity).setStroke()
+        path.lineWidth = 1.5
         path.stroke()
         (label as NSString).draw(at: CGPoint(x: rect.minX + 8, y: rect.minY + 5), withAttributes: attributes)
     }
@@ -867,6 +925,9 @@ final class GuidePromptView: NSView {
     private let primaryButton = GuideButton()
     private let closeButton = GuideButton()
 
+    private var isFinalStep: Bool { stepIndex + 1 == stepCount }
+    private var primaryButtonWidth: CGFloat { stepCount > 1 ? 106 : 74 }
+
     override var isFlipped: Bool { true }
 
     init(frame: CGRect, step: GuideStep, stepIndex: Int, stepCount: Int, onAdvance: @escaping () -> Void, onClose: @escaping () -> Void) {
@@ -879,21 +940,25 @@ final class GuidePromptView: NSView {
         wantsLayer = true
         layer?.isOpaque = false
 
-        primaryButton.title = stepIndex + 1 < stepCount ? "下一步" : "完成"
+        primaryButton.title = isFinalStep ? "完成" : "下一步  →"
         primaryButton.font = NSFont.systemFont(ofSize: 14, weight: .semibold)
-        primaryButton.contentTintColor = color(red: 5, green: 5, blue: 6)
+        primaryButton.contentTintColor = GuidePalette.ink
         primaryButton.isBordered = false
         primaryButton.wantsLayer = true
-        primaryButton.layer?.backgroundColor = color(red: 251, green: 255, blue: 114).cgColor
-        primaryButton.layer?.cornerRadius = 9
+        primaryButton.layer?.backgroundColor = GuidePalette.paperDeep.cgColor
+        primaryButton.layer?.borderColor = GuidePalette.ink.cgColor
+        primaryButton.layer?.borderWidth = 1.5
+        primaryButton.layer?.cornerRadius = 4
         primaryButton.target = self
         primaryButton.action = #selector(advance)
-        primaryButton.setAccessibilityLabel(stepIndex + 1 < stepCount ? "下一步" : "完成并关闭指引")
+        primaryButton.setAccessibilityLabel(
+            isFinalStep ? "完成并关闭指引" : "前往第 \(stepIndex + 2) 步，共 \(stepCount) 步"
+        )
         addSubview(primaryButton)
 
         closeButton.title = "×"
         closeButton.font = NSFont.systemFont(ofSize: 20, weight: .regular)
-        closeButton.contentTintColor = color(red: 255, green: 252, blue: 240, alpha: 0.72)
+        closeButton.contentTintColor = GuidePalette.graphite
         closeButton.isBordered = false
         closeButton.target = self
         closeButton.action = #selector(closeGuide)
@@ -905,7 +970,12 @@ final class GuidePromptView: NSView {
 
     override func layout() {
         super.layout()
-        primaryButton.frame = CGRect(x: bounds.width - 106, y: bounds.height - 49, width: 86, height: 31)
+        primaryButton.frame = CGRect(
+            x: bounds.width - primaryButtonWidth - 20,
+            y: bounds.height - 49,
+            width: primaryButtonWidth,
+            height: 31
+        )
         closeButton.frame = CGRect(x: bounds.width - 40, y: 9, width: 28, height: 28)
     }
 
@@ -914,24 +984,17 @@ final class GuidePromptView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
-        let background = NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 3), xRadius: 18, yRadius: 18)
+        let background = NSBezierPath(roundedRect: bounds.insetBy(dx: 3, dy: 3), xRadius: 8, yRadius: 8)
 
         context.saveGState()
-        context.setShadow(offset: CGSize(width: 6, height: 6), blur: 0, color: color(red: 5, green: 5, blue: 6, alpha: 0.34).cgColor)
-        color(red: 5, green: 5, blue: 6, alpha: 0.94).setFill()
+        context.setShadow(offset: CGSize(width: 5, height: 5), blur: 0, color: GuidePalette.paperDeep.cgColor)
+        GuidePalette.white.setFill()
         background.fill()
         context.restoreGState()
 
-        color(red: 255, green: 252, blue: 240, alpha: 0.34).setStroke()
-        background.lineWidth = 1
+        GuidePalette.ink.setStroke()
+        background.lineWidth = 1.5
         background.stroke()
-
-        let accent = NSBezierPath()
-        accent.move(to: CGPoint(x: 22, y: 4.5))
-        accent.line(to: CGPoint(x: bounds.width - 22, y: 4.5))
-        accent.lineWidth = 3
-        color(red: 239, green: 73, blue: 52).setStroke()
-        accent.stroke()
 
         let actionLabel = guideActionLabel(for: step.action, direction: step.direction)
         let caption = stepCount > 1
@@ -939,7 +1002,7 @@ final class GuidePromptView: NSView {
             : "SHOW ME  ·  \(actionLabel)"
         (caption as NSString).draw(in: CGRect(x: 20, y: 18, width: bounds.width - 62, height: 16), withAttributes: [
             .font: guideCaptionFont,
-            .foregroundColor: color(red: 66, green: 223, blue: 255, alpha: 0.92)
+            .foregroundColor: GuidePalette.graphite
         ])
 
         let paragraph = NSMutableParagraphStyle()
@@ -950,16 +1013,21 @@ final class GuidePromptView: NSView {
             options: [.usesLineFragmentOrigin, .usesFontLeading],
             attributes: [
                 .font: guideMessageFont,
-                .foregroundColor: color(red: 255, green: 252, blue: 240),
+                .foregroundColor: GuidePalette.ink,
                 .paragraphStyle: paragraph
             ]
         )
 
         if stepCount > 1 {
-            let progress = "第 \(stepIndex + 1) 步，共 \(stepCount) 步"
-            (progress as NSString).draw(in: CGRect(x: 20, y: bounds.height - 42, width: bounds.width - 142, height: 20), withAttributes: [
-                .font: NSFont.systemFont(ofSize: 12, weight: .medium),
-                .foregroundColor: color(red: 255, green: 252, blue: 240, alpha: 0.62)
+            let progress = String(format: "STEP %02d / %02d", stepIndex + 1, stepCount)
+            (progress as NSString).draw(in: CGRect(
+                x: 20,
+                y: bounds.height - 41,
+                width: bounds.width - primaryButtonWidth - 54,
+                height: 20
+            ), withAttributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 11, weight: .medium),
+                .foregroundColor: GuidePalette.graphite
             ])
         }
     }

@@ -9,6 +9,8 @@ ShowMe is a lightweight macOS visual guide for AI agents. When a user says "Show
 ./scripts/showme --demo
 ```
 
+The demo is a three-step interactive tour. Its primary action advances through **Next** states and changes to **Done** only on the final step.
+
 Point at a screenshot coordinate:
 
 ```bash
