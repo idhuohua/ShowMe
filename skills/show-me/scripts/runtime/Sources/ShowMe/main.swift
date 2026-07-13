@@ -1,6 +1,7 @@
 import Cocoa
 import Foundation
 
+
 enum ShowMeError: Error, CustomStringConvertible {
     case missingValue(String)
     case invalidValue(String)

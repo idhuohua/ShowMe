@@ -1,9 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ -n "${SHOWME_BIN:-}" ]]; then
-  exec "$SHOWME_BIN" "$@"
+SKILL_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RUNTIME="$SKILL_ROOT/scripts/runtime"
+BINARY="$RUNTIME/.build/release/showme"
+
+if [[ "${1:-}" == "--build" ]]; then
+  swift build -c release --package-path "$RUNTIME"
+  exit 0
 fi
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-exec "$ROOT/scripts/showme" "$@"
+if [[ -x "$BINARY" ]]; then
+  exec "$BINARY" "$@"
+fi
+
+exec swift run -c release --package-path "$RUNTIME" showme "$@"

@@ -2,6 +2,8 @@
 
 ShowMe is a lightweight macOS visual guide for AI agents. When a user says "Show me", an agent can locate the target and display a pointer with an instruction card. The guide stays visible until the user confirms it.
 
+The repository has two publishable parts: `skills/show-me` is the self-contained agent skill and macOS runtime, while `web` is the static landing page.
+
 ## Quick Start
 
 ```bash
@@ -48,10 +50,12 @@ The reusable agent instructions live in `skills/show-me/SKILL.md`. Agents can ca
 ./skills/show-me/scripts/showme --rect 760,420,128,44 --action click --message "Click Share"
 ```
 
-If the skill folder is copied into another tool, set `SHOWME_BIN` to this repository's runner:
+The skill folder is self-contained and includes its Swift runtime. You can copy `skills/show-me` into another tool and build it there:
 
 ```bash
-SHOWME_BIN=/Users/xr.wuye/Documents/ShowMe/scripts/showme ./scripts/showme --demo
+cd skills/show-me
+./scripts/showme --build
+./scripts/showme --demo
 ```
 
 ## Design Demo

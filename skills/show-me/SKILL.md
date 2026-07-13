@@ -34,25 +34,23 @@ Use the exact interaction the user must perform. Do not label a double-click as 
 
 ## Commands
 
+Resolve bundled paths relative to this `SKILL.md`. The examples below assume the current directory is the skill directory.
+
 ```bash
-./skills/show-me/scripts/showme --rect 760,420,128,44 --action click --message "Click Share"
-./skills/show-me/scripts/showme --rect 80,326,120,20 --action double-click --message "Double-click the feature folder"
-./skills/show-me/scripts/showme --x 92% --y 78% --action scroll --direction down --message "Scroll to see more settings"
+./scripts/showme --rect 760,420,128,44 --action click --message "Click Share"
+./scripts/showme --rect 80,326,120,20 --action double-click --message "Double-click the feature folder"
+./scripts/showme --x 92% --y 78% --action scroll --direction down --message "Scroll to see more settings"
 ```
 
 For a walkthrough, pass an ordered JSON array. Each step accepts `x`/`y`, `rect`, or `cursor: true`, plus `message`, `action`, and optional `direction`:
 
 ```bash
-./skills/show-me/scripts/showme --steps '[{"rect":"760,420,128,44","action":"click","message":"Open Share"},{"x":"92%","y":"78%","action":"scroll","direction":"down","message":"Scroll for advanced options"}]'
+./scripts/showme --steps '[{"rect":"760,420,128,44","action":"click","message":"Open Share"},{"x":"92%","y":"78%","action":"scroll","direction":"down","message":"Scroll for advanced options"}]'
 ```
 
 ShowMe remains visible until the user clicks **Next**, **Done**, or close. Do not pass `--duration` unless the caller specifically needs a safety timeout.
 
-If this folder is copied outside the repository, set `SHOWME_BIN` to the repository runner:
-
-```bash
-SHOWME_BIN=/absolute/path/to/ShowMe/scripts/showme ./scripts/showme --demo
-```
+The skill is self-contained. On first use, the wrapper builds the bundled Swift runtime; run `./scripts/showme --build` to build it explicitly.
 
 ## Vibe-coding handoff
 
@@ -76,5 +74,5 @@ Write a short instruction from the user's point of view. Pair the verb with the 
 Before drawing computed coordinates, validate them:
 
 ```bash
-./skills/show-me/scripts/showme --rect 760,420,128,44 --action click --message "Click Share" --dry-run
+./scripts/showme --rect 760,420,128,44 --action click --message "Click Share" --dry-run
 ```

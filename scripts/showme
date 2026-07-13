@@ -2,15 +2,4 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BINARY="$ROOT/.build/release/showme"
-
-if [[ "${1:-}" == "--build" ]]; then
-  swift build -c release --package-path "$ROOT"
-  exit 0
-fi
-
-if [[ -x "$BINARY" ]]; then
-  exec "$BINARY" "$@"
-fi
-
-exec swift run -c release --package-path "$ROOT" showme "$@"
+exec "$ROOT/skills/show-me/scripts/showme" "$@"
