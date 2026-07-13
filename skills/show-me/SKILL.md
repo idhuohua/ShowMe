@@ -1,6 +1,6 @@
 ---
 name: show-me
-description: Place interactive mouse and gesture instructions on a user's macOS screen, including point, click, double-click, scroll, drag, type, hover, and multi-step walkthroughs. Use when the user says “show me,” asks where or how to interact, needs visual guidance in an app/browser/IDE, or has just vibe-coded/built a tool and needs help understanding, starting, deploying, or touring its features without the agent taking control.
+description: Place interactive mouse, keyboard, and gesture instructions on a user's macOS screen, including point, click, double-click, scroll, drag, type, shortcut, hover, and multi-step walkthroughs. Use when the user says “show me,” asks where or how to interact, needs visual guidance in an app/browser/IDE, or has just vibe-coded/built a tool and needs help understanding, starting, deploying, or touring its features without the agent taking control.
 ---
 
 # Show Me
@@ -20,15 +20,16 @@ Do not click, scroll, drag, type, deploy, or move the user's real pointer unless
 
 ## Interaction selection
 
-| User action | `action` | Add `direction` |
+| User action | `action` | Extra parameter |
 |---|---|---|
-| Notice an area | `point` | No |
-| Click once | `click` | No |
-| Open by double-clicking | `double-click` | No |
-| Scroll content | `scroll` | `up`, `down`, `left`, or `right` |
-| Drag something | `drag` | `up`, `down`, `left`, or `right` |
-| Enter text | `type` | No |
-| Reveal hover UI | `hover` | No |
+| Notice an area | `point` | None |
+| Click once | `click` | None |
+| Open by double-clicking | `double-click` | None |
+| Scroll content | `scroll` | `direction`: up, down, left, or right |
+| Drag something | `drag` | `direction`: up, down, left, or right |
+| Enter text | `type` | None |
+| Press a keyboard shortcut | `shortcut` | `shortcut`: `cmd+shift+p` or `⌘⇧P` |
+| Reveal hover UI | `hover` | None |
 
 Use the exact interaction the user must perform. Do not label a double-click as a generic click or use `point` when action is required.
 
@@ -38,9 +39,10 @@ Use the exact interaction the user must perform. Do not label a double-click as 
 ./skills/show-me/scripts/showme --rect 760,420,128,44 --action click --message "Click Share"
 ./skills/show-me/scripts/showme --rect 80,326,120,20 --action double-click --message "Double-click the feature folder"
 ./skills/show-me/scripts/showme --x 92% --y 78% --action scroll --direction down --message "Scroll to see more settings"
+./skills/show-me/scripts/showme --rect 420,260,540,44 --action shortcut --shortcut "cmd+shift+p" --message "Open the command palette"
 ```
 
-For a walkthrough, pass an ordered JSON array. Each step accepts `x`/`y`, `rect`, or `cursor: true`, plus `message`, `action`, and optional `direction`:
+For a walkthrough, pass an ordered JSON array. Each step accepts `x`/`y`, `rect`, or `cursor: true`, plus `message`, `action`, optional `direction`, and `shortcut` for shortcut actions:
 
 ```bash
 ./skills/show-me/scripts/showme --steps '[{"rect":"760,420,128,44","action":"click","message":"Open Share"},{"x":"92%","y":"78%","action":"scroll","direction":"down","message":"Scroll for advanced options"}]'

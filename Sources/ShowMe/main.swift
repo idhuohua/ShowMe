@@ -36,6 +36,7 @@ enum GuideAction: String {
     case scroll
     case drag
     case type
+    case shortcut
     case hover
 
     var requiresDirection: Bool {
@@ -73,6 +74,7 @@ struct Options {
     var demo = false
     var action: GuideAction = .point
     var direction: GuideDirection = .down
+    var shortcut: String?
     var steps: [StepSpec] = []
     var dryRun = false
     var help = false
@@ -89,6 +91,7 @@ struct StepSpec {
     let origin: CoordinateOrigin?
     let action: GuideAction?
     let direction: GuideDirection?
+    let shortcut: String?
 }
 
 struct Target {
@@ -114,6 +117,7 @@ struct GuideStep {
     let message: String
     let action: GuideAction
     let direction: GuideDirection
+    let shortcut: String?
 }
 
 func usage() -> String {
@@ -124,6 +128,7 @@ func usage() -> String {
       showme --x 820 --y 440 --message "Click Share"
       showme --rect 760,420,128,44 --action double-click --message "Open this folder"
       showme --x 92% --y 78% --action scroll --direction down --message "Scroll for more"
+      showme --rect 760,420,128,44 --action shortcut --shortcut "cmd+shift+p" --message "Open the command palette"
       showme --cursor --message "Your pointer is here"
       showme --steps '[{"rect":"760,420,128,44","action":"click","message":"Click Share"},{"x":"92%","y":"78%","action":"scroll","direction":"down","message":"Scroll for more"}]'
       showme --demo
@@ -133,8 +138,9 @@ func usage() -> String {
       --y <value>          Target y. Defaults to top-left screenshot coordinates.
       --rect <x,y,w,h>     Target a control by its bounds. Values support percentages.
       --message <text>     Instruction shown next to the pointer. Aliases: --text, --label.
-      --action <name>      point, click, double-click, scroll, drag, type, or hover.
+      --action <name>      point, click, double-click, scroll, drag, type, shortcut, or hover.
       --direction <name>   up, down, left, or right for scroll and drag. Default: down.
+      --shortcut <keys>    Keys for a shortcut action, such as "cmd+shift+p" or "⌘⇧P".
       --steps <json>       Ordered JSON array of target/message objects for a walkthrough.
       --duration <sec>     Optional legacy safety timeout. By default, the user closes the guide.
       --radius <points>    Spacing around a target when positioning its prompt. Default: 46.
@@ -177,12 +183,23 @@ func parseGuideAction(_ raw: String, context: String) throws -> GuideAction {
         "dblclick": .doubleClick,
         "tap": .click,
         "wheel": .scroll,
-        "input": .type
+        "input": .type,
+        "hotkey": .shortcut,
+        "keyboard-shortcut": .shortcut,
+        "key-combination": .shortcut
     ]
     if let value = GuideAction(rawValue: normalized) ?? aliases[normalized] {
         return value
     }
-    throw ShowMeError.invalidValue("\(context) action '\(raw)' is unsupported. Use point, click, double-click, scroll, drag, type, or hover.")
+    throw ShowMeError.invalidValue("\(context) action '\(raw)' is unsupported. Use point, click, double-click, scroll, drag, type, shortcut, or hover.")
+}
+
+func parseShortcut(_ raw: String, context: String) throws -> String {
+    let value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !value.isEmpty else {
+        throw ShowMeError.invalidValue("\(context) shortcut must not be empty.")
+    }
+    return value
 }
 
 func parseGuideDirection(_ raw: String, context: String) throws -> GuideDirection {
@@ -235,6 +252,14 @@ func stepSpec(from object: [String: Any], index: Int) throws -> StepSpec {
         action = try parseGuideAction(rawAction, context: "Step \(index + 1)")
     }
 
+    var shortcut: String?
+    if let rawShortcut = jsonStringValue(object["shortcut"] ?? object["keys"] ?? object["hotkey"]) {
+        shortcut = try parseShortcut(rawShortcut, context: "Step \(index + 1)")
+        if action == nil {
+            action = .shortcut
+        }
+    }
+
     var direction: GuideDirection?
     if let rawDirection = jsonStringValue(object["direction"]) {
         direction = try parseGuideDirection(rawDirection, context: "Step \(index + 1)")
@@ -249,7 +274,8 @@ func stepSpec(from object: [String: Any], index: Int) throws -> StepSpec {
         radius: radius,
         origin: origin,
         action: action,
-        direction: direction
+        direction: direction,
+        shortcut: shortcut
     )
 }
 
@@ -310,6 +336,12 @@ func applyJSON(_ json: String, to options: inout Options) throws {
     if let value = jsonStringValue(object["screen"]) {
         options.screen = value
     }
+    if let value = jsonStringValue(object["shortcut"] ?? object["keys"] ?? object["hotkey"]) {
+        options.shortcut = try parseShortcut(value, context: "Top-level")
+        if object["action"] == nil, object["interaction"] == nil {
+            options.action = .shortcut
+        }
+    }
     if let value = jsonStringValue(object["action"] ?? object["interaction"]) {
         options.action = try parseGuideAction(value, context: "Top-level")
     }
@@ -357,6 +389,9 @@ func parseArguments() throws -> Options {
             options.action = try parseGuideAction(try popValue(&args, for: arg), context: arg)
         case "--direction":
             options.direction = try parseGuideDirection(try popValue(&args, for: arg), context: arg)
+        case "--shortcut", "--keys", "--hotkey":
+            options.shortcut = try parseShortcut(try popValue(&args, for: arg), context: arg)
+            options.action = .shortcut
         case "--duration":
             let value = try popValue(&args, for: arg)
             guard let duration = TimeInterval(value), duration > 0 else {
@@ -568,7 +603,8 @@ func resolveGuideSteps(options: Options, display: DisplayInfo) throws -> [GuideS
                 ),
                 message: options.message ?? "AI 找到目标后，会把操作直接指给你看。",
                 action: .click,
-                direction: .down
+                direction: .down,
+                shortcut: nil
             ),
             GuideStep(
                 target: Target(
@@ -578,7 +614,8 @@ func resolveGuideSteps(options: Options, display: DisplayInfo) throws -> [GuideS
                 ),
                 message: "需要滚动时，手势和方向也会一起演示。",
                 action: .scroll,
-                direction: .down
+                direction: .down,
+                shortcut: nil
             ),
             GuideStep(
                 target: Target(
@@ -588,17 +625,24 @@ func resolveGuideSteps(options: Options, display: DisplayInfo) throws -> [GuideS
                 ),
                 message: "每一步都由你确认，ShowMe 不会替你操作。",
                 action: .point,
-                direction: .down
+                direction: .down,
+                shortcut: nil
             )
         ]
     }
 
     if options.steps.isEmpty {
+        let shortcut = try resolveShortcut(
+            for: options.action,
+            value: options.shortcut,
+            context: "Shortcut action"
+        )
         return [GuideStep(
             target: try resolveTarget(options: options, display: display),
             message: options.message ?? "Look here",
             action: options.action,
-            direction: options.direction
+            direction: options.direction,
+            shortcut: shortcut
         )]
     }
 
@@ -610,14 +654,29 @@ func resolveGuideSteps(options: Options, display: DisplayInfo) throws -> [GuideS
         stepOptions.cursor = spec.cursor
         stepOptions.radius = spec.radius ?? options.radius
         stepOptions.origin = spec.origin ?? options.origin
+        let action = spec.action ?? options.action
+        let shortcut = try resolveShortcut(
+            for: action,
+            value: spec.shortcut ?? options.shortcut,
+            context: "Step \(index + 1)"
+        )
 
         return GuideStep(
             target: try resolveTarget(options: stepOptions, display: display),
             message: spec.message ?? "Step \(index + 1)",
-            action: spec.action ?? options.action,
-            direction: spec.direction ?? options.direction
+            action: action,
+            direction: spec.direction ?? options.direction,
+            shortcut: shortcut
         )
     }
+}
+
+func resolveShortcut(for action: GuideAction, value: String?, context: String) throws -> String? {
+    guard action == .shortcut else { return nil }
+    guard let value else {
+        throw ShowMeError.invalidArguments("\(context) needs --shortcut <keys>, for example --shortcut \"cmd+shift+p\".")
+    }
+    return try parseShortcut(value, context: context)
 }
 
 func clamp(_ value: CGFloat, _ minValue: CGFloat, _ maxValue: CGFloat) -> CGFloat {
@@ -636,7 +695,48 @@ private enum GuidePalette {
     static let graphite = color(red: 96, green: 96, blue: 90)
 }
 
-func guideActionLabel(for action: GuideAction, direction: GuideDirection) -> String {
+func shortcutKeyLabels(_ raw: String) -> [String] {
+    let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "+"))
+    var tokens = raw.components(separatedBy: separators).filter { !$0.isEmpty }
+    let modifierSymbols: Set<Character> = ["⌘", "⌃", "⌥", "⇧", "⇪"]
+
+    if tokens.count == 1 {
+        let token = tokens[0]
+        var symbols: [String] = []
+        var remainder = ""
+        for character in token {
+            if modifierSymbols.contains(character), remainder.isEmpty {
+                symbols.append(String(character))
+            } else {
+                remainder.append(character)
+            }
+        }
+        if !symbols.isEmpty {
+            if !remainder.isEmpty {
+                symbols.append(remainder)
+            }
+            tokens = symbols
+        }
+    }
+
+    let aliases: [String: String] = [
+        "command": "⌘", "cmd": "⌘", "super": "⌘",
+        "control": "⌃", "ctrl": "⌃", "ctl": "⌃",
+        "option": "⌥", "opt": "⌥", "alt": "⌥",
+        "shift": "⇧", "capslock": "⇪",
+        "return": "↩", "enter": "↩",
+        "escape": "Esc", "esc": "Esc",
+        "delete": "⌫", "backspace": "⌫", "forward-delete": "⌦",
+        "tab": "⇥", "space": "Space",
+        "up": "↑", "down": "↓", "left": "←", "right": "→"
+    ]
+
+    return tokens.map { token in
+        aliases[token.lowercased()] ?? (token.count == 1 ? token.uppercased() : token)
+    }
+}
+
+func guideActionLabel(for action: GuideAction, direction: GuideDirection, shortcut: String? = nil) -> String {
     let directionName: String = switch direction {
     case .up: "向上"
     case .down: "向下"
@@ -651,6 +751,8 @@ func guideActionLabel(for action: GuideAction, direction: GuideDirection) -> Str
     case .scroll: "\(directionName)滚动"
     case .drag: "\(directionName)拖动"
     case .type: "输入"
+    case .shortcut:
+        shortcut.map { "快捷键 \(shortcutKeyLabels($0).joined())" } ?? "快捷键"
     case .hover: "悬停"
     }
 }
@@ -753,6 +855,15 @@ final class GuideOverlayView: NSView {
                 )
             } else if step.action == .type {
                 drawActionBadge("⌨  TYPE", near: point, context: context, opacity: opacity)
+            } else if step.action == .shortcut, let shortcut = step.shortcut {
+                drawShortcutKeys(
+                    shortcut,
+                    near: point,
+                    elapsed: elapsed,
+                    reduceMotion: reduceMotion,
+                    context: context,
+                    opacity: opacity
+                )
             } else if step.action == .hover {
                 drawActionBadge("HOVER", near: point, context: context, opacity: opacity)
             }
@@ -910,6 +1021,76 @@ final class GuideOverlayView: NSView {
         path.stroke()
         (label as NSString).draw(at: CGPoint(x: rect.minX + 8, y: rect.minY + 5), withAttributes: attributes)
     }
+
+    private func drawShortcutKeys(
+        _ shortcut: String,
+        near point: CGPoint,
+        elapsed: TimeInterval,
+        reduceMotion: Bool,
+        context: CGContext,
+        opacity: CGFloat
+    ) {
+        let labels = shortcutKeyLabels(shortcut)
+        guard !labels.isEmpty else { return }
+
+        let font = NSFont.systemFont(ofSize: 14, weight: .semibold)
+        let textAttributes: [NSAttributedString.Key: Any] = [
+            .font: font,
+            .foregroundColor: GuidePalette.ink.withAlphaComponent(opacity)
+        ]
+        let keyWidths = labels.map { label in
+            max(32, ceil((label as NSString).size(withAttributes: textAttributes).width) + 18)
+        }
+        let joinWidth: CGFloat = 16
+        let totalWidth = keyWidths.reduce(0, +) + CGFloat(max(0, labels.count - 1)) * joinWidth
+        let rightOrigin = point.x + 46
+        let originX = rightOrigin + totalWidth < bounds.maxX - 16
+            ? rightOrigin
+            : max(bounds.minX + 16, point.x - totalWidth - 12)
+        let originY = clamp(point.y - 20, bounds.minY + 12, bounds.maxY - 48)
+        let phase = elapsed.truncatingRemainder(dividingBy: 1.45)
+        let isPressed = reduceMotion || (phase >= 0.3 && phase <= 0.72)
+        let pressOffset: CGFloat = isPressed ? 3 : 0
+
+        var x = originX
+        for (index, label) in labels.enumerated() {
+            if index > 0 {
+                ("+" as NSString).draw(
+                    at: CGPoint(x: x + 4, y: originY + 7),
+                    withAttributes: [
+                        .font: NSFont.systemFont(ofSize: 13, weight: .medium),
+                        .foregroundColor: GuidePalette.graphite.withAlphaComponent(opacity)
+                    ]
+                )
+                x += joinWidth
+            }
+
+            let keyRect = CGRect(x: x, y: originY + pressOffset, width: keyWidths[index], height: 32)
+            let keycap = NSBezierPath(roundedRect: keyRect, xRadius: 5, yRadius: 5)
+            context.saveGState()
+            context.setShadow(
+                offset: CGSize(width: 0, height: isPressed ? 1 : 4),
+                blur: 0,
+                color: GuidePalette.graphite.withAlphaComponent(0.35 * opacity).cgColor
+            )
+            (isPressed ? GuidePalette.paperDeep : GuidePalette.white).withAlphaComponent(opacity).setFill()
+            keycap.fill()
+            context.restoreGState()
+            GuidePalette.ink.withAlphaComponent(opacity).setStroke()
+            keycap.lineWidth = 1.5
+            keycap.stroke()
+
+            let textSize = (label as NSString).size(withAttributes: textAttributes)
+            (label as NSString).draw(
+                at: CGPoint(
+                    x: keyRect.midX - textSize.width / 2,
+                    y: keyRect.midY - textSize.height / 2
+                ),
+                withAttributes: textAttributes
+            )
+            x += keyWidths[index]
+        }
+    }
 }
 
 final class GuideButton: NSButton {
@@ -996,7 +1177,7 @@ final class GuidePromptView: NSView {
         background.lineWidth = 1.5
         background.stroke()
 
-        let actionLabel = guideActionLabel(for: step.action, direction: step.direction)
+        let actionLabel = guideActionLabel(for: step.action, direction: step.direction, shortcut: step.shortcut)
         let caption = stepCount > 1
             ? "SHOW ME  ·  \(actionLabel)  ·  \(stepIndex + 1) / \(stepCount)"
             : "SHOW ME  ·  \(actionLabel)"
@@ -1166,6 +1347,9 @@ func printDryRun(config: OverlayConfig) {
             if step.action.requiresDirection {
                 value["direction"] = step.direction.rawValue
             }
+            if step.action == .shortcut, let shortcut = step.shortcut {
+                value["shortcut"] = shortcut
+            }
             if let rect = step.target.rect {
                 value["rect"] = [
                     "x": Int(rect.minX),
@@ -1197,7 +1381,7 @@ do {
     }
 
     if options.version {
-        print("showme 0.3.0")
+        print("showme 0.4.0")
         exit(0)
     }
 
