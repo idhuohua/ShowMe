@@ -7,9 +7,6 @@
   const fields = document.querySelectorAll("[data-fields]");
   const directionFields = document.querySelectorAll("[data-action-fields]");
   const inputs = document.querySelectorAll(".command-card input, .command-card select");
-  const replayButton = document.querySelector("#replayBeacon");
-  const replayButtonLabel = replayButton?.querySelector("span");
-  const demoDoneButton = document.querySelector("#demoDone");
   const pageBackdrop = document.querySelector(".page-backdrop");
   const themedSections = [...document.querySelectorAll("[data-page-theme]")];
   const themeColorMeta = document.querySelector('meta[name="theme-color"]');
@@ -237,57 +234,9 @@
 
   const gsap = window.gsap;
   const ScrollTrigger = window.ScrollTrigger;
-  const reduceMotionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
-  let beaconTimeline;
-
-  function playBeacon() {
-    const cursor = document.querySelector(".screen-cursor");
-    const callout = document.querySelector(".beacon-callout");
-
-    if (!gsap || reduceMotionQuery.matches) {
-      if (cursor) cursor.style.opacity = "1";
-      if (callout) callout.style.opacity = "1";
-      if (replayButtonLabel) replayButtonLabel.textContent = "指引已显示";
-      window.setTimeout(() => {
-        if (replayButtonLabel) replayButtonLabel.textContent = "重放指引";
-      }, 1200);
-      return;
-    }
-
-    beaconTimeline?.kill();
-    gsap.killTweensOf([cursor, callout]);
-
-    beaconTimeline = gsap.timeline({
-      defaults: { ease: "power3.out" }
-    });
-
-    beaconTimeline
-      .fromTo(
-        cursor,
-        { x: -120, y: 72, rotation: -14, autoAlpha: 0.2 },
-        { x: 0, y: 0, rotation: 0, autoAlpha: 1, duration: 0.72 }
-      )
-      .fromTo(
-        callout,
-        { y: 18, rotation: 2, scale: 0.94, autoAlpha: 0 },
-        { y: 0, rotation: -1, scale: 1, autoAlpha: 1, duration: 0.46, ease: "back.out(1.7)" },
-        0.48
-      );
-  }
-
-  replayButton?.addEventListener("click", playBeacon);
-  demoDoneButton?.addEventListener("click", () => {
-    const elements = [document.querySelector(".screen-cursor"), document.querySelector(".beacon-callout")].filter(Boolean);
-    if (!gsap || reduceMotionQuery.matches) {
-      elements.forEach((element) => { element.style.opacity = "0"; });
-      return;
-    }
-    gsap.to(elements, { autoAlpha: 0, y: -6, duration: 0.22, ease: "power2.in" });
-  });
 
   if (!gsap) {
     document.documentElement.classList.add("motion-fallback");
-    playBeacon();
     return;
   }
 
@@ -351,13 +300,11 @@
           element.style.removeProperty("visibility");
           element.style.removeProperty("transform");
         });
-        playBeacon();
         return;
       }
 
       const intro = gsap.timeline({
-        defaults: { duration: 0.72, ease: "power4.out" },
-        onComplete: playBeacon
+        defaults: { duration: 0.72, ease: "power4.out" }
       });
 
       intro
@@ -366,11 +313,11 @@
         .from(".hero-line", { yPercent: 115, rotation: 3, autoAlpha: 0, stagger: 0.09 }, 0.12)
         .from(".hero-bottom", { y: 24, autoAlpha: 0, duration: 0.58 }, 0.42)
         .from(
-          ".hero-stage",
-          { y: 34, rotation: 7, scale: 0.88, autoAlpha: 0, duration: 0.9, ease: "back.out(1.25)" },
+          ".mouse-visual",
+          { y: 34, rotation: 3, scale: 0.86, autoAlpha: 0, duration: 0.92, ease: "back.out(1.2)" },
           0.2
         )
-        .from(".burst, .replay-button", { scale: 0.4, rotation: -10, autoAlpha: 0, stagger: 0.09 }, 0.68)
+        .from(".mouse-note, .mouse-spec, .mouse-caption", { y: 12, scale: 0.72, autoAlpha: 0, stagger: 0.07 }, 0.66)
         .from(".hero-orbit", { scale: 0.7, autoAlpha: 0, stagger: 0.08, duration: 0.46 }, 0.72);
 
       if (ScrollTrigger) {
@@ -441,27 +388,16 @@
             }
           });
 
-          gsap.to(".hero-stage", {
-            y: -78,
-            rotation: -1.2,
+          gsap.to(".hero-stage-wrap", {
+            y: -68,
             scale: 0.965,
             ease: "none",
             scrollTrigger: {
+              id: "hero-mouse-parallax",
               trigger: ".hero",
               start: "top top",
               end: "bottom 24%",
               scrub: 0.9
-            }
-          });
-
-          gsap.to(".mock-content", {
-            y: -24,
-            ease: "none",
-            scrollTrigger: {
-              trigger: ".hero",
-              start: "top top",
-              end: "bottom 28%",
-              scrub: 1.1
             }
           });
 
