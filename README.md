@@ -25,6 +25,7 @@ Highlight a UI control:
 ./scripts/showme --rect 760,420,128,44 --action click --message "Click this button"
 ./scripts/showme --rect 80,326,120,20 --action double-click --message "Open this folder"
 ./scripts/showme --x 92% --y 78% --action scroll --direction down --message "Scroll for more"
+./scripts/showme --rect 420,260,540,44 --action shortcut --shortcut "cmd+shift+p" --message "Open the command palette"
 ```
 
 Create a multi-step walkthrough:
@@ -38,7 +39,7 @@ Create a multi-step walkthrough:
 
 The card shows **Next** between steps and **Done** on the final step. Its close button also lets the user end the guide at any time. `--duration` is available only as an optional safety timeout; without it, ShowMe never disappears on its own.
 
-Supported actions are `point`, `click`, `double-click`, `scroll`, `drag`, `type`, and `hover`. Scroll and drag steps also accept `--direction up|down|left|right`. ShowMe demonstrates these gestures but never performs them.
+Supported actions are `point`, `click`, `double-click`, `scroll`, `drag`, `type`, `shortcut`, and `hover`. Scroll and drag steps accept `--direction up|down|left|right`; shortcut steps require `--shortcut`, using either names such as `cmd+shift+p` or symbols such as `⌘⇧P`. ShowMe demonstrates these gestures but never performs them.
 
 The bundled skill also includes handoff presets for tools created through vibe coding: project orientation, verified local startup, deployment guidance, and a focused product feature tour.
 

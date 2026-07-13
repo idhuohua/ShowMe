@@ -6,7 +6,7 @@
     <title>ShowMe — AI 的屏幕指路层</title>
     <meta
       name="description"
-      content="ShowMe 是一个轻量的 macOS 屏幕指引。AI 用鼠标动画演示点击、双击、滚动等动作，也可以连续带你完成多步操作。"
+      content="ShowMe 是一个轻量的 macOS 屏幕指引。AI 用动画演示点击、滚动、快捷键等常见交互，也可以连续带你完成多步操作。"
     />
     <meta name="theme-color" content="#fafaf7" />
     <link rel="icon" href="./assets/show-me-logo.svg" />
@@ -86,8 +86,14 @@
 
         <div class="hero-marquee" aria-hidden="true">
           <div class="marquee-track">
-            <span>THE AI POINTS</span><i></i><span>THE HUMAN DECIDES</span><i></i>
-            <span>THE AI POINTS</span><i></i><span>THE HUMAN DECIDES</span><i></i>
+            <div class="marquee-group">
+              <span>THE AI POINTS</span><i></i><span>THE HUMAN DECIDES</span><i></i>
+              <span>THE AI POINTS</span><i></i><span>THE HUMAN DECIDES</span><i></i>
+            </div>
+            <div class="marquee-group">
+              <span>THE AI POINTS</span><i></i><span>THE HUMAN DECIDES</span><i></i>
+              <span>THE AI POINTS</span><i></i><span>THE HUMAN DECIDES</span><i></i>
+            </div>
           </div>
         </div>
       </section>
@@ -112,42 +118,61 @@
               </div>
               <div class="ask-bubble process-layer">
                 <small>YOU ASK</small>
-                <strong>“Show me the Export button.”</strong>
+                <strong>“画布功能在哪里？”</strong>
               </div>
               <div class="scan-layer process-layer" aria-hidden="true">
                 <span class="scan-line"></span>
                 <i class="scan-corner corner-a"></i><i class="scan-corner corner-b"></i>
                 <i class="scan-corner corner-c"></i><i class="scan-corner corner-d"></i>
               </div>
-              <div class="process-target">Export</div>
+              <div class="process-target">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8 3H3v5M16 3h5v5M21 16v5h-5M8 21H3v-5M7 7h10v10H7z" />
+                </svg>
+                <span>Canvas</span>
+              </div>
+              <svg class="guide-connector process-layer" viewBox="0 0 180 100" aria-hidden="true">
+                <path d="M4 8 C72 10 92 88 176 90" />
+              </svg>
               <div class="process-pointer process-layer" aria-hidden="true"></div>
+              <div class="click-feedback process-layer" aria-hidden="true">
+                <i></i><i></i><i></i>
+              </div>
               <div class="reveal-label process-layer">
-                <small>SHOW ME · 单击 · 1 / 2</small>
-                <strong>就是这里</strong>
-                <b>下一步</b>
+                <span class="reveal-close" aria-hidden="true">×</span>
+                <small>SHOW ME · 单击</small>
+                <strong>就是这个 Canvas 图标</strong>
+                <b>完成</b>
               </div>
             </div>
             <div class="process-status">
-              <span class="status-dot"></span>
-              <p><b>Human in control.</b> ShowMe points. It never clicks.</p>
+              <div class="process-status-copy">
+                <span class="status-dot"></span>
+                <p><b>Human in control.</b> ShowMe points. It never clicks.</p>
+              </div>
+              <div class="process-controls" aria-label="教程步骤控制">
+                <button id="processPrev" type="button" aria-label="上一步">←</button>
+                <span id="processStepCount" aria-live="polite">1 / 3</span>
+                <button id="processNext" type="button" aria-label="下一步">→</button>
+              </div>
             </div>
           </div>
 
           <div class="story-steps">
             <div class="story-progress" aria-hidden="true"><span></span></div>
-            <article class="story-step active" data-process-step="0">
+            <article class="story-step active" data-process-step="0" role="button" tabindex="0" aria-label="查看步骤 1：用户只说需求">
               <span class="step-index">01</span>
               <p class="step-tag">ASK</p>
               <h3>用户只说需求。</h3>
-              <p>“把导出按钮指给我看。” 不用描述坐标，不用读五步路径，也不用学新交互。</p>
+              <p>“画布功能在哪里？” 不用描述坐标，不用读五步路径，也不用学新交互。</p>
             </article>
-            <article class="story-step" data-process-step="1">
+            <article class="story-step" data-process-step="1" role="button" tabindex="0" aria-label="查看步骤 2：AI 确认目标">
               <span class="step-index">02</span>
               <p class="step-tag">LOCATE</p>
               <h3>AI 确认目标。</h3>
               <p>代理通过截图、DOM 或可访问性树定位控件；按钮、菜单和输入框优先传矩形。</p>
             </article>
-            <article class="story-step" data-process-step="2">
+            <article class="story-step" data-process-step="2" role="button" tabindex="0" aria-label="查看步骤 3：屏幕等你确认">
               <span class="step-index">03</span>
               <p class="step-tag">REVEAL</p>
               <h3>屏幕等你确认。</h3>
@@ -237,6 +262,7 @@
                 <option value="scroll">滚动</option>
                 <option value="drag">拖动</option>
                 <option value="type">输入</option>
+                <option value="shortcut">输入快捷键</option>
                 <option value="hover">悬停</option>
               </select>
             </label>
@@ -248,6 +274,10 @@
                 <option value="right">向右</option>
                 <option value="left">向左</option>
               </select>
+            </label>
+            <label class="hidden" data-shortcut-fields>
+              <span>快捷键</span>
+              <input id="guideShortcut" value="cmd+shift+p" placeholder="例如 cmd+shift+p" />
             </label>
           </div>
 

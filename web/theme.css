@@ -952,9 +952,10 @@ body::before {
 
 .ask-bubble strong,
 .reveal-label strong {
-  font-family: var(--font-hand), var(--font-ui);
-  font-size: clamp(1.55rem, 2.6vw, 2.1rem);
-  font-weight: 400;
+  font-family: var(--font-ui);
+  font-size: 1.02rem;
+  font-weight: 650;
+  line-height: 1.35;
 }
 
 .scan-layer {
@@ -997,8 +998,8 @@ body::before {
   color: var(--ink);
   background: #fff;
   border: 1.5px solid var(--ink);
-  border-radius: 8px 8px 1px 8px;
-  box-shadow: 6px 7px 0 var(--paper-deep);
+  border-radius: 8px;
+  box-shadow: 5px 5px 0 var(--paper-deep);
 }
 
 .status-dot {
@@ -1687,6 +1688,16 @@ footer > a span {
     display: none;
   }
 
+  .process-status-copy p {
+    display: none;
+  }
+
+  .reveal-label {
+    right: 4%;
+    bottom: 5%;
+    width: min(230px, 62%);
+  }
+
   .process-heading h2,
   .contract-title-block h2,
   .composer-copy h2,
@@ -1838,8 +1849,7 @@ footer > a span {
     display: none;
   }
 
-  .scroll-progress span,
-  .story-progress span {
+  .scroll-progress span {
     transform: scale(1);
   }
 

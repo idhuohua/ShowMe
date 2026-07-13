@@ -6,6 +6,7 @@
   const copyButtonLabel = copyButton?.querySelector("span");
   const fields = document.querySelectorAll("[data-fields]");
   const directionFields = document.querySelectorAll("[data-action-fields]");
+  const shortcutFields = document.querySelectorAll("[data-shortcut-fields]");
   const inputs = document.querySelectorAll(".command-card input, .command-card select");
   const pageBackdrop = document.querySelector(".page-backdrop");
   const themedSections = [...document.querySelectorAll("[data-page-theme]")];
@@ -83,6 +84,12 @@
       layoutChanged ||= field.classList.contains("hidden") !== shouldHide;
       field.classList.toggle("hidden", shouldHide);
     });
+    const needsShortcut = action.value === "shortcut";
+    shortcutFields.forEach((field) => {
+      const shouldHide = !needsShortcut;
+      layoutChanged ||= field.classList.contains("hidden") !== shouldHide;
+      field.classList.toggle("hidden", shouldHide);
+    });
 
     if (layoutChanged) {
       window.requestAnimationFrame(() => window.ScrollTrigger?.refresh());
@@ -114,6 +121,10 @@
     parts.push("--action", action.value);
     if (action.value === "scroll" || action.value === "drag") {
       parts.push("--direction", document.querySelector("#guideDirection").value);
+    }
+    if (action.value === "shortcut") {
+      const shortcut = document.querySelector("#guideShortcut").value.trim() || "cmd+shift+p";
+      parts.push("--shortcut", shellQuote(shortcut));
     }
     parts.push("--message", shellQuote(message));
     commandText.textContent = parts.join(" ");
@@ -165,34 +176,67 @@
 
   const processStage = document.querySelector(".process-stage");
   const processSteps = [...document.querySelectorAll("[data-process-step]")];
+  const processPrevButton = document.querySelector("#processPrev");
+  const processNextButton = document.querySelector("#processNext");
+  const processStepCount = document.querySelector("#processStepCount");
+  const processProgress = document.querySelector(".story-progress span");
   let processAnimation;
+  let storyStepAnimation;
+  let currentProcessStep = -1;
 
-  function setProcessStep(index, animate = true) {
+  function setProcessStep(index, animate = true, replay = false) {
     if (!processStage) return;
 
     const safeIndex = Math.max(0, Math.min(index, processSteps.length - 1));
+    if (safeIndex === currentProcessStep && !replay) return;
+    currentProcessStep = safeIndex;
     processStage.dataset.step = String(safeIndex);
     processSteps.forEach((step, stepIndex) => {
       const active = stepIndex === safeIndex;
       step.classList.toggle("active", active);
+      step.setAttribute("aria-pressed", String(active));
       if (active) {
         step.setAttribute("aria-current", "step");
       } else {
         step.removeAttribute("aria-current");
       }
     });
+    processPrevButton?.toggleAttribute("disabled", safeIndex === 0);
+    processNextButton?.toggleAttribute("disabled", safeIndex === processSteps.length - 1);
+    if (processStepCount) {
+      processStepCount.textContent = `${safeIndex + 1} / ${processSteps.length}`;
+    }
 
-    if (!animate || !window.gsap) return;
+    const progress = processSteps.length > 1 ? safeIndex / (processSteps.length - 1) : 1;
+    const reduceProcessMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (processProgress && (!animate || !window.gsap || reduceProcessMotion)) {
+      processProgress.style.transform = `scaleY(${progress})`;
+    }
+
+    if (!animate || !window.gsap || reduceProcessMotion) return;
 
     processAnimation?.kill();
+    storyStepAnimation?.kill();
     window.gsap.set(
       processStage.querySelectorAll(".process-layer, .process-target, .scan-line"),
       { clearProps: "all" }
     );
+    window.gsap.to(processProgress, {
+      scaleY: progress,
+      duration: 0.32,
+      ease: "power2.out",
+      overwrite: true
+    });
+
+    storyStepAnimation = window.gsap.fromTo(
+      processSteps[safeIndex].querySelectorAll(".step-tag, h3, p:last-child"),
+      { x: 18, autoAlpha: 0.52 },
+      { x: 0, autoAlpha: 1, duration: 0.38, stagger: 0.045, ease: "power2.out", overwrite: true }
+    );
 
     if (safeIndex === 0) {
       processAnimation = window.gsap.fromTo(
-        ".ask-bubble",
+        processStage.querySelector(".ask-bubble"),
         { y: 18, rotation: -4, autoAlpha: 0 },
         { y: 0, rotation: -2, autoAlpha: 1, duration: 0.48, ease: "back.out(1.5)" }
       );
@@ -201,10 +245,10 @@
     if (safeIndex === 1) {
       processAnimation = window.gsap.timeline({ defaults: { ease: "power3.out" } });
       processAnimation
-        .fromTo(".process-target", { scale: 0.88, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.38 })
-        .fromTo(".scan-layer", { scale: 1.18, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.42 }, "<")
+        .fromTo(processStage.querySelector(".process-target"), { scale: 0.88, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.38 })
+        .fromTo(processStage.querySelector(".scan-layer"), { scale: 1.18, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.42 }, "<")
         .fromTo(
-          ".scan-line",
+          processStage.querySelector(".scan-line"),
           { y: 0 },
           { y: 104, duration: 0.9, repeat: 1, yoyo: true, ease: "sine.inOut" },
           0.15
@@ -214,23 +258,57 @@
     if (safeIndex === 2) {
       processAnimation = window.gsap.timeline({ defaults: { ease: "power3.out" } });
       processAnimation
-        .fromTo(".process-target", { scale: 0.92, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.32 })
+        .fromTo(processStage.querySelector(".process-target"), { scale: 0.92, autoAlpha: 0 }, { scale: 1, autoAlpha: 1, duration: 0.32 })
         .fromTo(
-          ".process-pointer",
-          { x: -80, y: 48, rotation: -10, autoAlpha: 0 },
-          { x: 0, y: 0, rotation: 0, autoAlpha: 1, duration: 0.62 },
+          processStage.querySelector(".guide-connector"),
+          { autoAlpha: 0, clipPath: "inset(0 100% 0 0)" },
+          { autoAlpha: 1, clipPath: "inset(0 0% 0 0)", duration: 0.42, ease: "power2.out" },
           0.08
         )
         .fromTo(
-          ".reveal-label",
-          { y: 18, rotation: 4, autoAlpha: 0 },
-          { y: 0, rotation: 2, autoAlpha: 1, duration: 0.44, ease: "back.out(1.6)" },
+          processStage.querySelector(".process-pointer"),
+          { x: -80, y: 48, rotation: -10, autoAlpha: 0 },
+          { x: 0, y: 0, rotation: 0, autoAlpha: 1, duration: 0.56 },
+          0.08
+        )
+        .fromTo(
+          processStage.querySelector(".click-feedback"),
+          { scale: 0.65, autoAlpha: 0 },
+          { scale: 1, autoAlpha: 1, duration: 0.24, ease: "power2.out" },
+          0.38
+        )
+        .fromTo(
+          processStage.querySelector(".reveal-label"),
+          { y: 14, scale: 0.96, autoAlpha: 0 },
+          { y: 0, scale: 1, autoAlpha: 1, duration: 0.4, ease: "back.out(1.35)" },
           0.32
         );
     }
   }
 
   setProcessStep(0, false);
+
+  function navigateProcessStep(index) {
+    const safeIndex = Math.max(0, Math.min(index, processSteps.length - 1));
+    setProcessStep(safeIndex, true, true);
+    processSteps[safeIndex]?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "center"
+    });
+  }
+
+  processSteps.forEach((step, index) => {
+    const selectStep = () => navigateProcessStep(index);
+    step.addEventListener("click", selectStep);
+    step.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectStep();
+      }
+    });
+  });
+  processPrevButton?.addEventListener("click", () => navigateProcessStep(currentProcessStep - 1));
+  processNextButton?.addEventListener("click", () => navigateProcessStep(currentProcessStep + 1));
 
   const gsap = window.gsap;
   const ScrollTrigger = window.ScrollTrigger;
@@ -250,7 +328,8 @@
   media.add(
     {
       reduceMotion: "(prefers-reduced-motion: reduce)",
-      desktop: "(min-width: 821px)"
+      desktop: "(min-width: 821px)",
+      mobile: "(max-width: 820px)"
     },
     (context) => {
       const { reduceMotion, desktop } = context.conditions;
@@ -320,6 +399,35 @@
         .from(".mouse-note, .mouse-spec, .mouse-caption", { y: 12, scale: 0.72, autoAlpha: 0, stagger: 0.07 }, 0.66)
         .from(".hero-orbit", { scale: 0.7, autoAlpha: 0, stagger: 0.08, duration: 0.46 }, 0.72);
 
+      const marqueeTrack = document.querySelector(".marquee-track");
+      const marqueeGroup = document.querySelector(".marquee-group");
+      let marqueeTween;
+      let marqueeResizeObserver;
+      let marqueeResizeFrame;
+      if (marqueeTrack && marqueeGroup) {
+        const pixelsPerSecond = desktop ? 72 : 56;
+        marqueeTween = gsap.fromTo(
+          marqueeTrack,
+          { xPercent: 0 },
+          {
+            xPercent: -50,
+            duration: marqueeGroup.getBoundingClientRect().width / pixelsPerSecond,
+            repeat: -1,
+            ease: "none"
+          }
+        );
+
+        marqueeResizeObserver = new ResizeObserver(() => {
+          window.cancelAnimationFrame(marqueeResizeFrame);
+          marqueeResizeFrame = window.requestAnimationFrame(() => {
+            const progress = marqueeTween.progress();
+            const duration = marqueeGroup.getBoundingClientRect().width / pixelsPerSecond;
+            marqueeTween.duration(duration).progress(progress);
+          });
+        });
+        marqueeResizeObserver.observe(marqueeGroup);
+      }
+
       if (ScrollTrigger) {
         gsap.to(".scroll-progress span", {
           scaleX: 1,
@@ -348,17 +456,6 @@
               ease: "power2.out",
               overwrite: true
             });
-          }
-        });
-
-        gsap.to(".marquee-track", {
-          xPercent: -18,
-          ease: "none",
-          scrollTrigger: {
-            trigger: ".hero-marquee",
-            start: "top bottom",
-            end: "bottom top",
-            scrub: 1
           }
         });
 
@@ -454,17 +551,6 @@
           }
         });
 
-        gsap.to(".story-progress span", {
-          scaleY: 1,
-          ease: "none",
-          scrollTrigger: {
-            trigger: ".story-steps",
-            start: "top 58%",
-            end: "bottom 52%",
-            scrub: 0.35
-          }
-        });
-
         processSteps.forEach((step, index) => {
           ScrollTrigger.create({
             id: `process-step-${index + 1}`,
@@ -472,25 +558,9 @@
             start: "top 58%",
             end: "bottom 42%",
             onEnter: () => setProcessStep(index),
-            onEnterBack: () => setProcessStep(index)
+            onEnterBack: () => setProcessStep(index),
+            onLeaveBack: () => setProcessStep(Math.max(0, index - 1))
           });
-
-          gsap.fromTo(
-            step.querySelectorAll(".step-tag, h3, p:last-child"),
-            { x: 34, autoAlpha: 0.24 },
-            {
-              x: 0,
-              autoAlpha: 1,
-              stagger: 0.05,
-              ease: "none",
-              scrollTrigger: {
-                trigger: step,
-                start: "top 78%",
-                end: "top 48%",
-                scrub: 0.55
-              }
-            }
-          );
         });
 
         const contractClipStart = desktop ? "inset(0 100% 0 0)" : "inset(0 0 100% 0)";
@@ -603,6 +673,10 @@
         document.fonts?.ready.then(refresh);
       }
 
+      return () => {
+        marqueeResizeObserver?.disconnect();
+        window.cancelAnimationFrame(marqueeResizeFrame);
+      };
     }
   );
 })();
